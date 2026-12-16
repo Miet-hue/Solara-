@@ -63,6 +63,7 @@ const SICK_TIME := 90.0
 var flying := false
 var god_mode := false
 var head: Node3D
+var spring_arm: SpringArm3D
 var camera: Camera3D
 var rod: FishingRod
 var hand: ToolHand
@@ -124,16 +125,25 @@ func _ready() -> void:
 	add_child(shape)
 
 	head = Node3D.new()
-	head.name = "Head"
+	head.name = "CameraPivot"
 	head.position = Vector3(0, HEAD_STAND, 0)
 	add_child(head)
+
+	# Third-person camera: the spring arm shortens automatically when geometry
+	# blocks the view, preventing the camera from clipping through walls.
+	spring_arm = SpringArm3D.new()
+	spring_arm.name = "ThirdPersonSpringArm"
+	spring_arm.spring_length = 5.2
+	spring_arm.margin = 0.25
+	spring_arm.collision_mask = 1
+	head.add_child(spring_arm)
 
 	camera = Camera3D.new()
 	camera.name = "PlayerCamera"
 	camera.fov = 72.0
 	camera.near = 0.08
 	camera.far = 1200.0
-	head.add_child(camera)
+	spring_arm.add_child(camera)
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

@@ -71,6 +71,7 @@ func _build() -> void:
 
 	_rig = Node3D.new()
 	_rig.name = "ArticulatedCharacterRig"
+	_rig.scale = Vector3.ONE * 0.9
 	add_child(_rig)
 
 	# Torso, shoulders and pelvis: visual-only meshes, independent of collision.
@@ -150,8 +151,8 @@ func _make_leg(side: float) -> Node3D:
 	knee.position = Vector3(0, -0.43, 0)
 	hip.add_child(knee)
 	_part(knee, _capsule(0.105, 0.40), _pants, Vector3(0, -0.205, 0))
-	_ellipsoid(knee, Vector3(0.115, 0.075, 0.19), _skin, Vector3(0, -0.425, -0.075))
-	_ellipsoid(knee, Vector3(0.12, 0.07, 0.22), _dark, Vector3(0, -0.435, -0.075))
+	_ellipsoid(knee, Vector3(0.115, 0.075, 0.19), _skin, Vector3(0, -0.25, -0.075))
+	_ellipsoid(knee, Vector3(0.12, 0.07, 0.22), _dark, Vector3(0, -0.26, -0.075))
 	if side < 0.0:
 		_knee_l = knee
 	else:

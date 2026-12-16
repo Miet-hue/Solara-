@@ -91,7 +91,7 @@ func _build() -> void:
 		_ellipsoid(_head, Vector3(0.055, 0.085, 0.045), _skin, Vector3(side * 0.305, 0.015, 0))
 	# Eyes, iris and pupils. All face forward (-Z).
 	for side in [-1.0, 1.0]:
-		var eye_x := side * 0.115
+		var eye_x: float = side * 0.115
 		_ellipsoid(_head, Vector3(0.071, 0.088, 0.035), _mat(EYE_WHITE), Vector3(eye_x, 0.085, -0.247))
 		_ellipsoid(_head, Vector3(0.039, 0.055, 0.018), _mat(IRIS), Vector3(eye_x, 0.082, -0.278))
 		_ellipsoid(_head, Vector3(0.019, 0.034, 0.010), _mat(PUPIL), Vector3(eye_x, 0.08, -0.294))

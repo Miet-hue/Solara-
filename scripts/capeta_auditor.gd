@@ -113,7 +113,7 @@ func _update_metrics() -> void:
 	if not is_instance_valid(_world) or not is_instance_valid(_metrics_label):
 		return
 	var fps := Engine.get_frames_per_second()
-	var nodes := _world.get_tree().get_node_count()
+	var nodes: int = _world.get_tree().get_node_count()
 	var memory_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
 	_metrics_label.text = "FPS: %d   |   Nós: %d   |   Memória estática: %.1f MB" % [fps, nodes, memory_mb]
 
@@ -139,11 +139,11 @@ func run_audit() -> Dictionary:
 	if is_instance_valid(_world.trees):
 		_add_check(checks, "TREES", "Árvores geradas", _world.trees.trees.size() > 0, "%d árvores registradas." % _world.trees.trees.size())
 	if is_instance_valid(_world.wildlife):
-		var animal_count := _world.wildlife.animals.size()
-		var fish_count := _world.wildlife.fish.size()
+		var animal_count: int = _world.wildlife.animals.size()
+		var fish_count: int = _world.wildlife.fish.size()
 		_add_check(checks, "FAUNA", "Fauna gerada", animal_count > 0, "%d animais e %d peixes." % [animal_count, fish_count])
 	if is_instance_valid(_world.net):
-		var peer_count := _world.net.peers.size()
+		var peer_count: int = _world.net.peers.size()
 		_add_check(checks, "LAN_LIMIT", "Limite multiplayer", peer_count <= 3, "%d clientes conectados; máximo permitido: 3." % peer_count)
 
 	var passed := 0
@@ -174,16 +174,16 @@ func run_audit() -> Dictionary:
 func capture_screenshot() -> String:
 	if not is_instance_valid(_world):
 		return ""
-	var image := _world.get_viewport().get_texture().get_image()
+	var image: Image = _world.get_viewport().get_texture().get_image()
 	if image.is_empty():
 		push_warning("CAPETA: viewport sem imagem; screenshot não foi criado.")
 		return ""
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(EVIDENCE_DIR))
 	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace(" ", "_")
 	var path := EVIDENCE_DIR + "/solara_" + stamp + ".png"
-	var error := image.save_png(path)
-	if error != OK:
-		push_error("CAPETA: falha ao salvar screenshot: %s" % error_string(error))
+	var error_code: int = image.save_png(path)
+	if error_code != OK:
+		push_error("CAPETA: falha ao salvar screenshot: %s" % error_string(error_code))
 		return ""
 	if not _last_report.is_empty():
 		var evidence: Array = _last_report.get("evidence", [])

@@ -65,6 +65,7 @@ var god_mode := false
 var head: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
+var character_visual: SolaraCharacterVisual
 var rod: FishingRod
 var hand: ToolHand
 var pitch := 0.0
@@ -144,6 +145,11 @@ func _ready() -> void:
 	camera.near = 0.08
 	camera.far = 1200.0
 	spring_arm.add_child(camera)
+
+	character_visual = SolaraCharacterVisual.new()
+	character_visual.name = "LevyVisual"
+	character_visual.configure("levy")
+	add_child(character_visual)
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -481,6 +487,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_vitals(delta, fast and swimming and moving)
+	_update_character_visual()
 	_update_head(delta)
 	_footsteps(delta)
 
@@ -581,6 +588,12 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		health = minf(health + REGEN * delta, MAX_HEALTH)
 
 
+func _update_character_visual() -> void:
+	if character_visual == null:
+		return
+	character_visual.set_motion(Vector2(velocity.x, velocity.z).length(), is_on_floor(), crouching, swimming, not alive)
+
+
 func _update_head(delta: float) -> void:
 	var want := HEAD_CROUCH if crouching else HEAD_STAND
 	_head_y = lerpf(_head_y, want, clampf(delta * 10.0, 0.0, 1.0))
@@ -607,6 +620,7 @@ func _death_step(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
+	_update_character_visual()
 	var t := clampf(_death_t / 1.2, 0.0, 1.0)
 	head.position.y = lerpf(_head_y, 0.35, t)
 	head.rotation.z = lerpf(0.0, 1.2, t)

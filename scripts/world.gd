@@ -679,7 +679,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				craft_open = not craft_open
 				if craft_open:
 					_set_build(false)
-					KEY_B:
+		KEY_B:
 			_set_build(not build.active)
 		KEY_E:
 			if player.alive and captured:

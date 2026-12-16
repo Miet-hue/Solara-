@@ -65,7 +65,6 @@ var god_mode := false
 var head: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
-var character_visual: SolaraCharacter
 var rod: FishingRod
 var hand: ToolHand
 var pitch := 0.0
@@ -146,19 +145,9 @@ func _ready() -> void:
 	camera.far = 1200.0
 	spring_arm.add_child(camera)
 
-	character_visual = SolaraCharacter.new()
-	add_child(character_visual)
-	character_visual.setup(Session.character_id)
-
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-
-func _process(delta: float) -> void:
-	if character_visual == null:
-		return
-	var speed := Vector2(velocity.x, velocity.z).length()
-	character_visual.animate(delta, speed, crouching, swimming, alive, pitch)
 
 
 func setup_rod(m: WildlifeManager) -> void:

@@ -154,6 +154,12 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Select Levy or Isis without changing movement, collision, or animation code.
+func set_protagonist(identity: SolaraCharacter.Identity) -> void:
+	if character != null:
+		character.set_identity(identity)
+
+
 func setup_rod(m: WildlifeManager) -> void:
 	rod = FishingRod.new()
 	rod.name = "FishingRod"

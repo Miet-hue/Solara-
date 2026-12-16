@@ -21,6 +21,7 @@ var _target_yaw := 0.0
 var _pitch := 0.0
 var _has_state := false
 var _visual: SolaraCharacterVisual
+var character_id := "levy"
 var _label: Label3D
 var _bob := 0.0
 
@@ -37,7 +38,7 @@ func setup(id: int, name_text: String, n: NetSync) -> void:
 
 	_visual = SolaraCharacterVisual.new()
 	_visual.name = "RemoteCharacterVisual"
-	_visual.configure("isis" if id % 2 == 0 else "levy")
+	_visual.configure(character_id)
 	add_child(_visual)
 
 	_label = Label3D.new()
@@ -50,6 +51,12 @@ func setup(id: int, name_text: String, n: NetSync) -> void:
 	_label.outline_size = 8
 	_label.position = Vector3(0, 2.15, 0)
 	add_child(_label)
+
+
+func set_character(id: String) -> void:
+	character_id = "isis" if id.to_lower() == "isis" else "levy"
+	if is_instance_valid(_visual):
+		_visual.configure(character_id)
 
 
 func is_alive() -> bool:

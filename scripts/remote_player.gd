@@ -104,10 +104,10 @@ func _process(delta: float) -> void:
 	var prev := global_position
 	global_position = global_position.lerp(_target_pos, clampf(delta * 12.0, 0.0, 1.0))
 	rotation.y = lerp_angle(rotation.y, _target_yaw, clampf(delta * 12.0, 0.0, 1.0))
-	(_body as SolaraCharacter).set_look_pitch(_pitch)
 	var speed := (global_position - prev).length() / maxf(delta, 0.0001)
 	_bob += delta * speed * 2.2
 	(_body as SolaraCharacter).animate(delta, speed, speed > 6.0, crouching, true, swimming)
+	(_body as SolaraCharacter).set_look_pitch(_pitch)
 	_body.position.y += absf(sin(_bob)) * 0.025 * clampf(speed / 5.0, 0.0, 1.0)
 	var lie := 0.0 if alive else 1.4
 	_body.rotation.z = lerpf(_body.rotation.z, lie, clampf(delta * 4.0, 0.0, 1.0))

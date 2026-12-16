@@ -41,6 +41,10 @@ func configure(id: String) -> void:
 		_build()
 
 
+func set_look_pitch(value: float) -> void:
+	_head.rotation.x = clampf(value, -0.8, 0.8)
+
+
 func set_motion(speed: float, grounded: bool, crouching: bool, swimming: bool, dead: bool = false) -> void:
 	_speed = clampf(speed / 6.0, 0.0, 1.5)
 	_grounded = grounded
@@ -143,12 +147,10 @@ func _mat(color: Color) -> StandardMaterial3D:
 
 func _sphere(size: Vector3) -> SphereMesh:
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
+	mesh.radius = maxf(size.x, size.z)
+	mesh.height = size.y * 2.0
 	mesh.radial_segments = 12
 	mesh.rings = 8
-	var node := MeshInstance3D.new()
-	node.scale = size * 2.0
 	return mesh
 
 

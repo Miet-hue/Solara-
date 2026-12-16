@@ -66,6 +66,7 @@ var head: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
 var character_visual: SolaraCharacterVisual
+var character_id := "levy"
 var rod: FishingRod
 var hand: ToolHand
 var pitch := 0.0
@@ -148,12 +149,18 @@ func _ready() -> void:
 
 	character_visual = SolaraCharacterVisual.new()
 	character_visual.name = "LevyVisual"
-	character_visual.configure("levy")
+	character_visual.configure(character_id)
 	add_child(character_visual)
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+
+
+func set_character(id: String) -> void:
+	character_id = "isis" if id.to_lower() == "isis" else "levy"
+	if is_instance_valid(character_visual):
+		character_visual.configure(character_id)
 
 
 func setup_rod(m: WildlifeManager) -> void:

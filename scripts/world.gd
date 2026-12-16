@@ -40,9 +40,6 @@ var sun: DirectionalLight3D
 var fill: DirectionalLight3D
 var world_env: WorldEnvironment
 var sky_mat: ShaderMaterial
-var spec_cam: Camera3D
-
-var camera_mode := 0          # 0 player, 1 bear, 2 prey
 var survival := true
 var tod_running := true
 var tod_hours := SURVIVAL_START_HOUR
@@ -129,12 +126,6 @@ func _ready() -> void:
 	ruins.name = "Ruins"
 	add_child(ruins)
 	ruins.generate(terrain, build, trees, WORLD_SEED, player.global_position)
-
-	spec_cam = Camera3D.new()
-	spec_cam.name = "SpectatorCamera"
-	spec_cam.fov = 65.0
-	spec_cam.far = 1200.0
-	add_child(spec_cam)
 
 	hud = ForestHUD.new()
 	hud.name = "HUD"
@@ -688,9 +679,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				craft_open = not craft_open
 				if craft_open:
 					_set_build(false)
-			else:
-				camera_mode = (camera_mode + 1) % 3
-				_apply_camera_mode()
 		KEY_B:
 			_set_build(not build.active)
 		KEY_E:
@@ -1273,24 +1261,6 @@ func _on_structure_destroyed(s: Structure) -> void:
 		hud.toast("The bear tore down your %s!" % BuildSystem.PIECES[s.kind].label.to_lower())
 
 
-func _apply_camera_mode() -> void:
-	if camera_mode == 0:
-		player.camera.current = true
-		hud.toast("Camera: player")
-	else:
-		spec_cam.current = true
-		_spec_pos = spec_cam.global_position
-		hud.toast("Camera: %s" % ("bear" if camera_mode == 1 else "prey"))
-
-
-func _spec_subject() -> Node3D:
-	if camera_mode == 1:
-		return wildlife.bear
-	if wildlife.bear != null and wildlife.bear.target != null and is_instance_valid(wildlife.bear.target):
-		return wildlife.bear.target
-	return wildlife.nearest_prey(wildlife.bear.global_position if wildlife.bear else Vector3.ZERO, 400.0)
-
-
 func _process(delta: float) -> void:
 	_use_cd = maxf(_use_cd - delta, 0.0)
 	if tod_running:
@@ -1324,17 +1294,6 @@ func _process(delta: float) -> void:
 			_update_warning()
 		hud.set_prompt(_prompt())
 		hud.set_side_panel(_side_panel())
-
-	if camera_mode != 0:
-		var subject := _spec_subject()
-		if subject != null and is_instance_valid(subject):
-			var back := subject.global_transform.basis.z
-			var want := subject.global_position + back * 6.5 + Vector3.UP * 3.2
-			var ground := terrain.sample_height(want.x, want.z) + 1.6
-			want.y = maxf(want.y, ground)
-			_spec_pos = _spec_pos.lerp(want, clampf(delta * 4.0, 0.0, 1.0))
-			spec_cam.global_position = _spec_pos
-			spec_cam.look_at(subject.global_position + Vector3.UP * 1.0, Vector3.UP)
 
 	_stat_timer -= delta
 	if _stat_timer <= 0.0:
@@ -1403,12 +1362,11 @@ func _update_stats() -> void:
 	if wildlife.bear != null and is_instance_valid(wildlife.bear):
 		bear_state = wildlife.bear.state_name()
 		bear_dist = player.global_position.distance_to(wildlife.bear.global_position)
-	var mode_names := ["player", "bear", "prey"]
 	lines += "animals alive: %d\n" % wildlife.alive_count()
 	lines += "fish in lake: %d\n" % wildlife.fish_count()
 	lines += "kills: %d\n" % wildlife.kills
 	lines += "bear: %s (%.0f m)\n" % [bear_state, bear_dist]
-	lines += "camera: %s\n" % mode_names[camera_mode]
+	lines += "camera: third person\n"
 	lines += "time: %s%s" % [clock, "" if tod_running else " (paused)"]
 	hud.set_stats(lines)
 

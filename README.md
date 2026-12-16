@@ -69,6 +69,19 @@ other walking around with name tags.
 respawn by the lake with empty pockets while the world carries on. Sleeping can't
 skip the night while others are playing; it just gives you a rest.
 
+## CAPETA — QA and evidence
+
+SOLARA includes an in-game runtime auditor and an automated test runner.
+
+- **F10** opens the CAPETA panel.
+- **F9** runs runtime integrity checks.
+- **F8** saves a PNG screenshot.
+- Runtime reports are saved under `user://capeta/reports/`; screenshots under `user://capeta/evidence/`.
+- Run the automated suite with `python3 tools/capeta/run_capeta.py --godot godot` after importing the project with Godot 4.7.
+- CI runs CAPETA before exporting the Android APK and uploads the report/logs separately.
+
+See [tools/capeta/README.md](tools/capeta/README.md). CAPETA does not claim visual approval without captured images and human review.
+
 ## Playing
 
 You start by the lake with a fishing rod and nothing else. Five bars keep you

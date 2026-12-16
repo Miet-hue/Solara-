@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""CAPETA: deterministic headless QA runner for SOLARA's Godot test suites."""
+from __future__ import annotations
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TESTS = [
+    ("build", "tests/build_test.gd", 360),
+    ("loot", "tests/loot_test.gd", 360),
+    ("survival", "tests/survival_test.gd", 420),
+]
+
+
+def run_process(name: str, command: list[str], log_path: Path, timeout: int) -> dict:
+    started = time.monotonic()
+    try:
+        result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=timeout, check=False)
+        output = result.stdout or ""
+        log_path.write_text(output, encoding="utf-8")
+        passed_checks = len(re.findall(r"\bPASS\b", output))
+        failed_checks = len(re.findall(r"\bFAIL\b", output))
+        script_error = bool(re.search(r"(SCRIPT ERROR|Parse Error|ERROR: Failed loading resource)", output))
+        passed = result.returncode == 0 and failed_checks == 0 and not script_error
+        return {"name": name, "status": "passed" if passed else "failed",
+                "exit_code": result.returncode, "duration_seconds": round(time.monotonic() - started, 2),
+                "passed_checks": passed_checks, "failed_checks": failed_checks,
+                "log": str(log_path.relative_to(ROOT)), "tail": output[-4000:]}
+    except subprocess.TimeoutExpired as exc:
+        output = exc.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        log_path.write_text(output + "\nCAPETA: TIMEOUT\n", encoding="utf-8")
+        return {"name": name, "status": "timeout", "exit_code": None,
+                "duration_seconds": round(time.monotonic() - started, 2),
+                "passed_checks": len(re.findall(r"\bPASS\b", output)),
+                "failed_checks": len(re.findall(r"\bFAIL\b", output)),
+                "log": str(log_path.relative_to(ROOT)), "tail": output[-4000:]}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
+    parser.add_argument("--output-dir", default="build/capeta")
+    parser.add_argument("--skip-multiplayer", action="store_true")
+    args = parser.parse_args()
+    output_dir = (ROOT / args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    godot = args.godot
+    results: list[dict] = []
+
+    required = ["project.godot", "scenes/main.tscn", "scripts/world.gd",
+                "scripts/capeta_auditor.gd", "tests/build_test.gd",
+                "tests/loot_test.gd", "tests/survival_test.gd"]
+    missing = [item for item in required if not (ROOT / item).is_file()]
+    results.append({"name": "repository_integrity", "status": "passed" if not missing else "failed",
+                    "exit_code": 0 if not missing else 1, "duration_seconds": 0,
+                    "passed_checks": len(required) - len(missing), "failed_checks": len(missing),
+                    "missing_files": missing})
+
+    results.append(run_process(
+        "godot_project_validation",
+        [godot, "--headless", "--path", str(ROOT), "--editor", "--quit],
+        output_dir / "project-validation.log", 180))
+
+    for name, script, timeout in TESTS:
+        results.append(run_process(
+            name, [godot, "--headless", "--path", str(ROOT), "--fixed-fps", "60", "-s", script],
+            output_dir / f"{name}.log", timeout))
+
+    if not args.skip_multiplayer:
+        host_log = output_dir / "multiplayer-host.log"
+        client_log = output_dir / "multiplayer-client.log"
+        host_command = [godot, "--headless", "--path", str(ROOT), "--fixed-fps", "60", "-s", "tests/mp_host.gd"]
+        client_command = [godot, "--headless", "--path", str(ROOT), "--fixed-fps", "60", "-s", "tests/mp_client.gd"]
+        started = time.monotonic()
+        host = subprocess.Popen(host_command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        time.sleep(1.5)
+        client_result = run_process("multiplayer_client", client_command, client_log, 180)
+        try:
+            host_output, _ = host.communicate(timeout=90)
+        except subprocess.TimeoutExpired:
+            host.kill()
+            host_output, _ = host.communicate()
+            host_output += "\nCAPETA: HOST TIMEOUT\n"
+        host_output = host_output or ""
+        host_log.write_text(host_output, encoding="utf-8")
+        host_failed = host.returncode != 0 or bool(re.search(r"\bFAIL\b|SCRIPT ERROR|Parse Error", host_output))
+        results.append({"name": "multiplayer_host", "status": "failed" if host_failed else "passed",
+                        "exit_code": host.returncode, "duration_seconds": round(time.monotonic() - started, 2),
+                        "passed_checks": len(re.findall(r"\bPASS\b", host_output)),
+                        "failed_checks": len(re.findall(r"\bFAIL\b", host_output)),
+                        "log": str(host_log.relative_to(ROOT)), "tail": host_output[-4000:]})
+        results.append(client_result)
+
+    passed_suites = sum(1 for item in results if item["status"] == "passed")
+    total_suites = len(results)
+    score = round(100 * passed_suites / max(1, total_suites))
+    verdict = "APROVADO" if passed_suites == total_suites else (
+        "APROVADO COM RESSALVAS" if score >= 75 else "REPROVADO")
+    report = {"project": "SOLARA", "auditor": "CAPETA", "schema_version": 1,
+              "generated_at": datetime.now(timezone.utc).isoformat(),
+              "commit": os.environ.get("GITHUB_SHA", "local"),
+              "score": score, "passed_suites": passed_suites, "total_suites": total_suites,
+              "verdict": verdict,
+              "visual_review": "Não automatizada no runner headless. No jogo, F10 abre o painel e F8 salva uma captura PNG em user://capeta/evidence/.",
+              "results": results}
+    (output_dir / "capeta-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    lines = ["# CAPETA — Relatório de auditoria SOLARA", "",
+             f"- **Resultado:** {verdict}", f"- **Nota:** {score}/100",
+             f"- **Suítes aprovadas:** {passed_suites}/{total_suites}",
+             f"- **Commit:** {report['commit']}", f"- **Gerado em:** {report['generated_at']}", "",
+             "## Resultados", "", "| Suíte | Status | Exit code | Checks OK | Falhas |",
+             "|---|---:|---:|---:|---:|"]
+    for item in results:
+        lines.append(f"| {item['name']} | {item['status']} | {item.get('exit_code')} | "
+                     f"{item.get('passed_checks', 0)} | {item.get('failed_checks', 0)} |")
+    lines += ["", "## Evidências", "",
+              "Logs individuais anexados neste artefato. A inspeção visual exige capturas reais e revisão humana."]
+    (output_dir / "capeta-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"CAPETA: {verdict} — {passed_suites}/{total_suites} suítes — {score}/100")
+    for item in results:
+        print(f"  {item['status'].upper():8} {item['name']} (exit={item.get('exit_code')})")
+    print(f"Relatório: {output_dir / 'capeta-report.md'}")
+    return 0 if passed_suites == total_suites else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

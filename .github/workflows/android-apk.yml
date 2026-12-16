@@ -1,4 +1,4 @@
-name: SOLARA Android APK
+name: SOLARA Android APK + CAPETA
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches:
       - feature/solara-levy-isis-procedural-characters
 
-# Never consume both available runners with duplicate builds.
+# One consolidated pipeline: CAPETA tests first, APK export second.
 concurrency:
   group: solara-android-apk
   cancel-in-progress: true
@@ -16,25 +16,59 @@ permissions:
 
 jobs:
   android-apk:
-    name: Build Android APK
+    name: CAPETA QA and Android APK
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.7
-    env:
-      ANDROID_HOME: /opt/android-sdk
-      ANDROID_SDK_ROOT: /opt/android-sdk
-      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    timeout-minutes: 45
     steps:
-      - name: Install Android build dependencies
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7
+        shell: bash
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jdk fontconfig unzip wget
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/android-tools.zip
-          unzip -q /tmp/android-tools.zip -d "$ANDROID_HOME/cmdline-tools"
-          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          wget -q https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot_v4.7-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          "$GODOT_BIN" --version
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Godot import data
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-4.7-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', '**/*.tres', '**/*.gdshader') }}
+          restore-keys: |
+            godot-4.7-${{ runner.os }}-
+
+      - name: Import project resources
+        run: "$GODOT_BIN --headless --editor --path . --import"
+
+      - name: Validate project scripts
+        run: "$GODOT_BIN --headless --path . --editor --quit"
+
+      - name: Run CAPETA automated audit
+        run: python tools/capeta/run_capeta.py --godot "$GODOT_BIN" --output-dir build/capeta
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install matching Godot Android export templates
         run: |
@@ -44,21 +78,22 @@ jobs:
           cp /tmp/godot-templates/templates/android_debug.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
           cp /tmp/godot-templates/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Import project resources
-        run: godot --headless --editor --path . --import
-
-      - name: Validate project scripts
-        run: godot --headless --path . --editor --quit
-
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/SOLARA.apk
+          "$GODOT_BIN" --headless --path . --export-debug "Android" build/SOLARA.apk
 
-      - name: Upload APK
+      - name: Upload CAPETA report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOLARA-CAPETA-Report
+          path: build/capeta/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Android APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: SOLARA-Android-APK

@@ -35,6 +35,7 @@ var build: BuildSystem
 var weather: Weather
 var ruins: Ruins
 var net: NetSync
+var capeta: CapetaAuditor
 
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -130,6 +131,11 @@ func _ready() -> void:
 	hud = ForestHUD.new()
 	hud.name = "HUD"
 	add_child(hud)
+
+	capeta = CapetaAuditor.new()
+	capeta.name = "CAPETA"
+	add_child(capeta)
+	capeta.setup(self)
 
 	player.hurt.connect(_on_player_hurt)
 	player.died.connect(_on_player_died)
@@ -622,6 +628,21 @@ const FUEL_LOG := 300.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_F10:
+				capeta.toggle_panel()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F9:
+				capeta.run_audit()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F8:
+				capeta.capture_screenshot()
+				get_viewport().set_input_as_handled()
+				return
+
 	if game_over:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
 			if net.is_online():

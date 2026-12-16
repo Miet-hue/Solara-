@@ -5,7 +5,8 @@ extends RefCounted
 ## Static so it survives the scene change from the menu into the game.
 
 const DEFAULT_PORT := 24517
-const MAX_PLAYERS := 8
+const MAX_PLAYERS := 4
+const MAX_CLIENTS := MAX_PLAYERS - 1
 const SETTINGS_PATH := "user://settings.cfg"
 
 static var mode := "single"        # "single", "host" or "client"
@@ -13,7 +14,6 @@ static var address := "127.0.0.1"
 static var port := DEFAULT_PORT
 static var player_name := "Survivor"
 static var menu_message := ""       # shown on the menu, e.g. after a disconnect
-static var use_upnp := true         # ask the router to open the port when hosting
 
 
 static func online() -> bool:

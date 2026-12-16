@@ -1,4 +1,4 @@
-# Forest World
+# SOLARA
 
 A procedurally generated 3D open-world survival game for **Godot 4.7**: hills, a
 lake full of fish, a low-poly forest, native wildlife, and a brown bear that hunts
@@ -38,26 +38,24 @@ After that, this launches it directly and every time after:
 godot --path .
 ```
 
-## Playing online with friends
+## Multiplayer LAN
 
-Up to 8 players can share one world. From the start menu:
+SOLARA supports up to **4 players total** (one host plus three clients) over a
+local network. All devices must be connected to the **same Wi-Fi network or mobile
+hotspot**. Internet matchmaking, public-IP connections and router port forwarding
+are not part of this mode.
 
-- **Host a game**: your copy of the game runs the world. The bottom-right corner
-  shows the address friends should use once it's ready.
-- **Join**: type the host's address (for example `203.0.113.5`, or
-  `203.0.113.5:24517` for a non-default port) and press Join.
+1. On the host device, choose **Host a game**. The game displays its private IPv4
+   address and UDP port when available.
+2. On each other device, choose **Join** and enter that address, for example
+   `192.168.1.25` or `192.168.1.25:24517`.
+3. Keep the host's game running. The host owns the shared world simulation.
 
-**Getting connected.** The game uses **UDP port 24517**.
-
-- **Same house / same Wi-Fi**: join with the host's local address (shown on the
-  host's screen, looks like `192.168.x.x`). Nothing else to set up.
-- **Over the internet**: when you host, the game asks your router to open the port
-  automatically (UPnP). If that works, the host's screen shows the public address to
-  share. If the router refuses, either forward UDP port 24517 to the host's PC in
-  your router settings, or have everyone install a free virtual-LAN tool such as
-  [Tailscale](https://tailscale.com) and join with the host's Tailscale address.
-- The first time you host, Windows may ask whether Forest World may use the
-  network; allow it on private networks.
+The default network port is **UDP 24517**. If the address is not shown, find the
+host device's private IPv4 address in its Wi-Fi/network settings. On a PC, allow
+SOLARA through the firewall on **private networks**. Do not open ports on the
+router. A guest Wi-Fi network with device isolation enabled may prevent devices
+from seeing each other; use the main Wi-Fi or a hotspot instead.
 
 **What's shared:** the world itself. Wildlife, the bear, fish, weather and time of
 day come from the host, so everyone sees the same thing. Felled trees, picked-up
@@ -65,9 +63,9 @@ rocks, buildings, doors, campfires and looted crates are shared too, including
 for players who join later. The bear hunts whoever it senses, and you can see each
 other walking around with name tags.
 
-**What's yours:** your own inventory, tools and vitals. If you die online you
-respawn by the lake with empty pockets while the world carries on. Sleeping can't
-skip the night while others are playing; it just gives you a rest.
+**What's yours:** your own inventory, tools and vitals. If you die in multiplayer
+you respawn by the lake with empty pockets while the world carries on. Sleeping
+can't skip the night while others are playing; it just gives you a rest.
 
 ## Playing
 
@@ -198,7 +196,7 @@ scenes/main.tscn            empty Node3D + world.gd; everything else is built at
 scripts/world.gd            orchestrator: world build, survival rules, input, crafting, interaction,
                             and the shared-world action layer (_act / _do) used online
 scripts/session.gd          how the game was started (mode, address, name), saved settings
-scripts/net_sync.gd         online play: ENet host/join, UPnP, snapshots, requests, events
+scripts/net_sync.gd         LAN play: ENet host/join, snapshots, requests, events
 scripts/remote_player.gd    other players as seen on your screen
 scripts/forest_terrain.gd   heightmap, colouring, mesh + collision, ground queries
 scripts/flora.gd            low-poly tree / bush / rock / grass mesh builders
@@ -263,8 +261,8 @@ terminals: start `tests/mp_host.gd` first, then `tests/mp_client.gd`.
   an open door.
 - Corpses fade out on a timer rather than being eaten away.
 - The synthesised audio is deliberately stylised.
-- Online play has no host migration: when the host quits, the game ends for
-  everyone. There's no server browser; you share the host's address yourself.
+- LAN multiplayer has no host migration: when the host quits, the game ends for
+  everyone. There's no server browser; you share the host's private IPv4 address.
 - Forward+ only. A web export would need the Compatibility renderer, which has no
   volumetric fog, no SSAO, no depth texture (the lake shader needs it) and no GPU
   particle collision (the rain needs it).

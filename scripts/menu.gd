@@ -27,14 +27,14 @@ func _ready() -> void:
 	center.add_child(box)
 
 	var title := Label.new()
-	title.text = "FOREST WORLD"
+	title.text = "SOLARA"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", Color(0.86, 0.92, 0.78))
 	box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Survive the forest. Watch out for the bear."
+	sub.text = "Explore. Build. Survive together."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", Color(0.65, 0.72, 0.62))
 	box.add_child(sub)
@@ -51,7 +51,7 @@ func _ready() -> void:
 	box.add_child(_button("Host a game", _on_host))
 
 	box.add_child(_spacer(6))
-	box.add_child(_caption("Join a friend (their address, e.g. 203.0.113.5 or 203.0.113.5:%d)" % Session.DEFAULT_PORT))
+	box.add_child(_caption("Join on the same Wi-Fi / hotspot (host IPv4, e.g. 192.168.1.25 or 192.168.1.25:%d)" % Session.DEFAULT_PORT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
@@ -78,8 +78,8 @@ func _ready() -> void:
 		_quick_start.call_deferred()
 
 
-## Command-line shortcuts, e.g.  ForestWorld.exe -- --host --name=Marc
-## or  --join=203.0.113.5  or  --single
+## Command-line shortcuts, e.g.  SOLARA -- --host --name=Marc
+## or  --join=192.168.1.25  or  --single
 func _quick_start() -> void:
 	var mode := ""
 	for arg in OS.get_cmdline_user_args():

@@ -14,7 +14,6 @@ func _initialize() -> void:
 	Session.mode = "host"
 	Session.port = PORT
 	Session.player_name = "HostPlayer"
-	Session.use_upnp = false
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_run()

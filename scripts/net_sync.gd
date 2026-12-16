@@ -1,8 +1,8 @@
 class_name NetSync
 extends Node
 
-## Online play. One player hosts; the host's game runs the world (wildlife,
-## weather, time, buildings, trees, loot) and everyone else mirrors it.
+## LAN multiplayer. One player hosts; the host's game runs the world (wildlife,
+## weather, time, buildings, trees, loot) and up to three clients mirror it.
 ## Each player simulates their own body and vitals and reports where they are.
 ##
 ## Changes to the shared world go through the host: clients ask with
@@ -18,14 +18,11 @@ const ENV_RATE := 1.0          # host: time of day / weather
 var world: Node3D
 var peers := {}                # peer id -> {"name": String, "avatar": RemotePlayer}
 var status := ""
-var external_ip := ""
 var lan_ip := ""
 
 var _player_t := 0.0
 var _wild_t := 0.0
 var _env_t := 0.0
-var _upnp: UPNP
-var _upnp_thread: Thread
 var _joined := false
 
 
@@ -62,18 +59,16 @@ func start() -> void:
 
 	var peer := ENetMultiplayerPeer.new()
 	if is_host():
-		var err := peer.create_server(Session.port, Session.MAX_PLAYERS)
+		var err := peer.create_server(Session.port, Session.MAX_CLIENTS)
 		if err != OK:
 			_back_to_menu("Couldn't host on port %d (is another copy already hosting?)" % Session.port)
 			return
 		multiplayer.multiplayer_peer = peer
 		lan_ip = _lan_address()
-		if Session.use_upnp:
-			_set_status("Hosting on port %d. Opening your router..." % Session.port)
-			_upnp_thread = Thread.new()
-			_upnp_thread.start(_open_port)
+		if lan_ip != "":
+			_set_status("LAN host ready: %s:%d (up to %d players)" % [lan_ip, Session.port, Session.MAX_PLAYERS])
 		else:
-			_port_result(false, "")
+			_set_status("LAN host ready on UDP port %d. Find this device's private IPv4 address in network settings." % Session.port)
 	else:
 		var err2 := peer.create_client(Session.address, Session.port)
 		if err2 != OK:
@@ -90,41 +85,26 @@ func _set_status(t: String) -> void:
 
 
 func _lan_address() -> String:
-	for a in IP.get_local_addresses():
-		if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and a.count(".") == 3):
-			return a
+	# Prefer private IPv4 ranges; ignore loopback, link-local and IPv6.
+	for address_candidate in IP.get_local_addresses():
+		if _is_private_ipv4(address_candidate):
+			return address_candidate
 	return ""
 
 
-## Runs on a thread: ask the router to forward our port (UPnP).
-func _open_port() -> void:
-	_upnp = UPNP.new()
-	var ok := false
-	var ext := ""
-	if _upnp.discover(2500, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS:
-		var gw := _upnp.get_gateway()
-		if gw != null and gw.is_valid_gateway():
-			if _upnp.add_port_mapping(Session.port, Session.port, "Forest World", "UDP") == UPNP.UPNP_RESULT_SUCCESS:
-				ok = true
-			ext = _upnp.query_external_address()
-	call_deferred("_port_result", ok, ext)
-
-
-func _port_result(ok: bool, ext: String) -> void:
-	external_ip = ext
-	if ok and ext != "":
-		_set_status("Hosting. Friends join with  %s:%d" % [ext, Session.port])
-	elif lan_ip != "":
-		_set_status("Hosting. Same Wi-Fi: %s:%d  (router didn't open the port - see README for internet play)" % [lan_ip, Session.port])
-	else:
-		_set_status("Hosting on port %d (router didn't open the port - see README)" % Session.port)
+func _is_private_ipv4(address_candidate: String) -> bool:
+	var octets := address_candidate.split(".")
+	if octets.size() != 4:
+		return false
+	for part in octets:
+		if not part.is_valid_int() or int(part) < 0 or int(part) > 255:
+			return false
+	var first := int(octets[0])
+	var second := int(octets[1])
+	return first == 10 or (first == 172 and second >= 16 and second <= 31) or (first == 192 and second == 168)
 
 
 func _exit_tree() -> void:
-	if _upnp_thread != null:
-		_upnp_thread.wait_to_finish()
-	if _upnp != null and is_host() and external_ip != "":
-		_upnp.delete_port_mapping(Session.port, "UDP")
 	if is_online() and multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
@@ -144,7 +124,7 @@ func _on_connected() -> void:
 
 
 func _on_connect_failed() -> void:
-	_back_to_menu("Couldn't connect to %s:%d. Check the address, and that the host's port is open." % [Session.address, Session.port])
+	_back_to_menu("Couldn't connect to %s:%d. Make sure both devices are on the same Wi-Fi or hotspot and the host is running." % [Session.address, Session.port])
 
 
 func _on_server_gone() -> void:
@@ -204,6 +184,10 @@ func _rpc_hello(pname: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if peers.size() >= Session.MAX_CLIENTS:
+		_set_status("LAN session is full (maximum %d players)." % Session.MAX_PLAYERS)
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
 	_add_peer(id, pname)
 	# Tell the newcomer about everyone already here, and everyone about them.
 	_rpc_player_joined.rpc_id(id, 1, Session.player_name)
@@ -228,7 +212,7 @@ func _rpc_player_left(id: int) -> void:
 func _rpc_welcome(state: Dictionary) -> void:
 	world.apply_world(state)
 	_joined = true
-	_set_status("Playing online with %s" % _host_name())
+	_set_status("Connected to LAN host %s" % _host_name())
 
 
 func _host_name() -> String:

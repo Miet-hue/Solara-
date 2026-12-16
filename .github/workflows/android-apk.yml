@@ -1,0 +1,42 @@
+name: SOLARA Android APK
+
+on:
+  push:
+    branches:
+      - feature/solara-levy-isis-procedural-characters
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.7
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --import
+
+      - name: Validate project scripts
+        run: godot --headless --path . --editor --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/SOLARA.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOLARA-Android-APK
+          path: build/SOLARA.apk
+          if-no-files-found: error
+          retention-days: 14

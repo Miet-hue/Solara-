@@ -68,7 +68,7 @@ def main() -> int:
 
     results.append(run_process(
         "godot_project_validation",
-        [godot, "--headless", "--path", str(ROOT), "--editor", "--quit],
+        [godot, "--headless", "--path", str(ROOT), "--editor", "--quit"],
         output_dir / "project-validation.log", 180))
 
     for name, script, timeout in TESTS:

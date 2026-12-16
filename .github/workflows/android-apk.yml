@@ -53,6 +53,9 @@ jobs:
       - name: Validate project scripts
         run: "$GODOT_BIN --headless --path . --editor --quit"
 
+      - name: Check CAPETA runner syntax
+        run: python -m py_compile tools/capeta/run_capeta.py
+
       - name: Run CAPETA automated audit
         run: python tools/capeta/run_capeta.py --godot "$GODOT_BIN" --output-dir build/capeta
 

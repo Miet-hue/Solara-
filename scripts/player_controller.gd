@@ -443,6 +443,7 @@ func _physics_process(delta: float) -> void:
 
 	if flying:
 		_fly(wish, fast, captured, delta)
+		_update_character_visual()
 		_update_head(delta)
 		return
 

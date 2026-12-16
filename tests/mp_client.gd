@@ -41,11 +41,15 @@ func wait_for(cond: Callable, timeout: float) -> bool:
 
 
 func aim_at(point: Vector3) -> void:
-	var eye := p.global_position + Vector3(0, p.HEAD_STAND, 0)
-	var d := point - eye
-	p.rotation.y = atan2(-d.x, -d.z)
-	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
-	p.head.rotation.x = p.pitch
+	# Tests must aim from the real third-person camera, not from the player's
+	# head. The spring arm offsets the camera behind the character.
+	var body_to_target := point - p.global_position
+	p.rotation.y = atan2(-body_to_target.x, -body_to_target.z)
+	p.pitch = 0.0
+	p.head.rotation.x = 0.0
+	p.camera.force_update_transform()
+	p.camera.look_at(point, Vector3.UP)
+	p.camera.force_update_transform()
 
 
 func put(at: Vector3) -> void:

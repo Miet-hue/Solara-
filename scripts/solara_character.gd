@@ -73,23 +73,21 @@ func _build() -> void:
 		_sphere(head, "Iris", Vector3(side * 0.135, 0.18, -0.333), Vector3(0.052, 0.071, 0.026), _iris)
 		_sphere(head, "Pupil", Vector3(side * 0.135, 0.18, -0.354), Vector3(0.025, 0.043, 0.014), _dark)
 		_sphere(head, "Brow", Vector3(side * 0.14, 0.315, -0.29), Vector3(0.105, 0.026, 0.035), _hair)
-	_sphere(head, "Cheek", Vector3(side * 0.22, 0.015, -0.255), Vector3(0.065, 0.045, 0.025), _accent)
-	_sphere(head, "HairSide", Vector3(side * 0.31, 0.26, 0.02), Vector3(0.09, 0.24, 0.25), _hair)
-	_sphere(head, "Hand", Vector3.ZERO, Vector3.ONE * 0.001, _skin)
-	_sphere(head, "EyeHighlight", Vector3(side * 0.15, 0.205, -0.36), Vector3(0.018, 0.022, 0.012), _eye_white)
-	_sphere(head, "Nostril", Vector3(side * 0.035, 0.075, -0.39), Vector3(0.018, 0.015, 0.012), _dark)
+		_sphere(head, "Cheek", Vector3(side * 0.22, 0.015, -0.255), Vector3(0.065, 0.045, 0.025), _accent)
+		_sphere(head, "HairSide", Vector3(side * 0.31, 0.26, 0.02), Vector3(0.09, 0.24, 0.25), _hair)
+		_sphere(head, "EyeHighlight", Vector3(side * 0.15, 0.205, -0.36), Vector3(0.018, 0.022, 0.012), _eye_white)
 	_sphere(head, "Mouth", Vector3(0, -0.055, -0.318), Vector3(0.095, 0.025, 0.025), _dark)
 	_sphere(head, "Nose", Vector3(0, 0.07, -0.36), Vector3(0.065, 0.075, 0.065), _skin)
 
 	# Articulated limbs: each segment is a child of a joint at its upper end.
-	_make_limb("arm_l", Vector3(-0.39, 1.34, 0), 0.34, 0.31, _skin, true)
-	_make_limb("arm_r", Vector3(0.39, 1.34, 0), 0.34, 0.31, _skin, true)
-	_make_limb("forearm_l", Vector3(-0.39, 1.00, 0), 0.31, 0.29, _skin, true)
-	_make_limb("forearm_r", Vector3(0.39, 1.00, 0), 0.31, 0.29, _skin, true)
-	_make_limb("leg_l", Vector3(-0.17, 0.65, 0), 0.39, 0.36, _cloth, false)
-	_make_limb("leg_r", Vector3(0.17, 0.65, 0), 0.39, 0.36, _cloth, false)
-	_make_limb("shin_l", Vector3(-0.17, 0.26, 0), 0.37, 0.34, _skin, false)
-	_make_limb("shin_r", Vector3(0.17, 0.26, 0), 0.37, 0.34, _skin, false)
+	_make_limb("arm_l", Vector3(-0.39, 1.34, 0), 0.34, 0.13, _skin)
+	_make_limb("arm_r", Vector3(0.39, 1.34, 0), 0.34, 0.13, _skin, true)
+	_make_limb("forearm_l", Vector3(-0.39, 1.00, 0), 0.31, 0.12, _skin, true)
+	_make_limb("forearm_r", Vector3(0.39, 1.00, 0), 0.31, 0.12, _skin, true)
+	_make_limb("leg_l", Vector3(-0.17, 0.65, 0), 0.39, 0.16, _cloth)
+	_make_limb("leg_r", Vector3(0.17, 0.65, 0), 0.39, 0.16, _cloth, false)
+	_make_limb("shin_l", Vector3(-0.17, 0.26, 0), 0.37, 0.14, _skin)
+	_make_limb("shin_r", Vector3(0.17, 0.26, 0), 0.37, 0.14, _skin, false)
 	_sphere(self, "FootL", Vector3(-0.17, 0.075, -0.09), Vector3(0.15, 0.09, 0.25), _accent)
 	_sphere(self, "FootR", Vector3(0.17, 0.075, -0.09), Vector3(0.15, 0.09, 0.25), _accent)
 
@@ -108,7 +106,7 @@ func _sphere(parent: Node3D, node_name: String, pos: Vector3, scale: Vector3, ma
 	return node
 
 
-func _make_limb(key: String, origin: Vector3, length: float, radius: float, mat: Material, arm: bool) -> void:
+func _make_limb(key: String, origin: Vector3, length: float, radius: float, mat: Material) -> void:
 	var pivot := Node3D.new()
 	pivot.name = key.capitalize()
 	pivot.position = origin

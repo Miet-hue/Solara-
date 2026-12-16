@@ -63,6 +63,7 @@ const SICK_TIME := 90.0
 var flying := false
 var god_mode := false
 var head: Node3D
+var character: SolaraCharacter
 var spring_arm: SpringArm3D
 var camera: Camera3D
 var rod: FishingRod
@@ -145,9 +146,18 @@ func _ready() -> void:
 	camera.far = 1200.0
 	spring_arm.add_child(camera)
 
+	character = SolaraCharacter.new()
+	character.name = "ProtagonistVisual"
+	character.identity = SolaraCharacter.Identity.LEVY
+	add_child(character)
+
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Select Levy or Isis without changing movement, collision, or animation code.
+func set_protagonist(identity: SolaraCharacter.Identity) -> void:
+	if character != null:
+		character.set_identity(identity)
 
 
 func setup_rod(m: WildlifeManager) -> void:
@@ -438,6 +448,7 @@ func _physics_process(delta: float) -> void:
 	if flying:
 		_fly(wish, fast, captured, delta)
 		_update_head(delta)
+		_update_character_animation(delta)
 		return
 
 	var depth := 0.0
@@ -482,6 +493,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_vitals(delta, fast and swimming and moving)
 	_update_head(delta)
+	_update_character_animation(delta)
 	_footsteps(delta)
 
 
@@ -579,6 +591,14 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 			return
 	elif hunger > 40.0 and thirst > 25.0 and sick <= 0.0 and _since_hurt > 6.0:
 		health = minf(health + REGEN * delta, MAX_HEALTH)
+
+
+func _update_character_animation(delta: float) -> void:
+	if character == null:
+		return
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	character.animate(delta, horizontal_speed, sprinting, crouching, is_on_floor(), swimming)
+	character.set_look_pitch(pitch)
 
 
 func _update_head(delta: float) -> void:

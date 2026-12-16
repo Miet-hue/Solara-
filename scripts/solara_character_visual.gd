@@ -1,32 +1,38 @@
 class_name SolaraCharacterVisual
 extends Node3D
 
-## Lightweight, code-animated humanoid shared by Levy and Isis.
-## Forward is -Z. Every limb rotates around a dedicated joint pivot.
+## Shared, lightweight humanoid rig. All visible geometry is generated at runtime.
+## Forward is -Z. The local player and remote players use the same proportions/rig.
 
-const SKIN := Color(0.69, 0.43, 0.27)
-const EYE_WHITE := Color(0.96, 0.96, 0.91)
-const IRIS := Color(0.12, 0.42, 0.72)
-const DARK := Color(0.10, 0.075, 0.06)
+const SKIN := Color(0.67, 0.43, 0.29)
+const EYE_WHITE := Color(0.96, 0.95, 0.88)
+const IRIS := Color(0.12, 0.39, 0.68)
+const PUPIL := Color(0.035, 0.025, 0.02)
+const MOUTH := Color(0.25, 0.075, 0.065)
 
 var character_id := "levy"
-var _root := Node3D.new()
-var _head := Node3D.new()
-var _arm_l := Node3D.new()
-var _arm_r := Node3D.new()
-var _leg_l := Node3D.new()
-var _leg_r := Node3D.new()
+var _rig: Node3D
+var _head: Node3D
+var _arm_l: Node3D
+var _arm_r: Node3D
+var _elbow_l: Node3D
+var _elbow_r: Node3D
+var _leg_l: Node3D
+var _leg_r: Node3D
+var _knee_l: Node3D
+var _knee_r: Node3D
 var _time := 0.0
 var _speed := 0.0
 var _grounded := true
 var _crouching := false
 var _swimming := false
 var _dead := false
-
-var _skin_mat: StandardMaterial3D
-var _cloth_mat: StandardMaterial3D
-var _pants_mat: StandardMaterial3D
-var _hair_mat: StandardMaterial3D
+var _skin: StandardMaterial3D
+var _shirt: StandardMaterial3D
+var _pants: StandardMaterial3D
+var _hair: StandardMaterial3D
+var _accent: StandardMaterial3D
+var _dark: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -42,7 +48,8 @@ func configure(id: String) -> void:
 
 
 func set_look_pitch(value: float) -> void:
-	_head.rotation.x = clampf(value, -0.8, 0.8)
+	if is_instance_valid(_head):
+		_head.rotation.x = clampf(value, -0.65, 0.65)
 
 
 func set_motion(speed: float, grounded: bool, crouching: bool, swimming: bool, dead: bool = false) -> void:
@@ -54,35 +61,56 @@ func set_motion(speed: float, grounded: bool, crouching: bool, swimming: bool, d
 
 
 func _build() -> void:
-	_skin_mat = _mat(SKIN)
-	_cloth_mat = _mat(Color(0.16, 0.34, 0.55) if character_id == "levy" else Color(0.55, 0.22, 0.38))
-	_pants_mat = _mat(Color(0.16, 0.18, 0.23))
-	_hair_mat = _mat(Color(0.075, 0.055, 0.045) if character_id == "levy" else Color(0.20, 0.10, 0.055))
+	var is_isis := character_id == "isis"
+	_skin = _mat(SKIN if not is_isis else Color(0.78, 0.55, 0.40))
+	_shirt = _mat(Color(0.13, 0.34, 0.57) if not is_isis else Color(0.55, 0.20, 0.37))
+	_pants = _mat(Color(0.16, 0.19, 0.25) if not is_isis else Color(0.25, 0.20, 0.29))
+	_hair = _mat(Color(0.075, 0.045, 0.03) if not is_isis else Color(0.16, 0.075, 0.035))
+	_accent = _mat(Color(0.86, 0.59, 0.20) if not is_isis else Color(0.90, 0.68, 0.32))
+	_dark = _mat(Color(0.10, 0.065, 0.05))
 
-	_root = Node3D.new()
-	_root.name = "AnimatedRig"
-	add_child(_root)
+	_rig = Node3D.new()
+	_rig.name = "ArticulatedCharacterRig"
+	add_child(_rig)
 
-	# Rounded torso and pelvis, deliberately separate from the collision capsule.
-	_part(_root, _capsule(0.29, 0.72), _cloth_mat, Vector3(0, 1.05, 0))
-	_part(_root, _sphere(Vector3(0.29, 0.22, 0.20)), _pants_mat, Vector3(0, 0.67, 0))
+	# Torso, shoulders and pelvis: visual-only meshes, independent of collision.
+	_ellipsoid(_rig, Vector3(0.27, 0.39, 0.17), _shirt, Vector3(0, 1.08, 0))
+	_ellipsoid(_rig, Vector3(0.255, 0.15, 0.16), _pants, Vector3(0, 0.69, 0))
+	_ellipsoid(_rig, Vector3(0.285, 0.105, 0.18), _shirt, Vector3(0, 1.39, 0))
+	_ellipsoid(_rig, Vector3(0.105, 0.13, 0.105), _skin, Vector3(0, 1.52, 0))
+	_ellipsoid(_rig, Vector3(0.265, 0.045, 0.17), _accent, Vector3(0, 0.83, -0.006))
 
 	_head = Node3D.new()
-	_head.name = "HeadJoint"
-	_head.position = Vector3(0, 1.66, 0)
-	_root.add_child(_head)
-	_part(_head, _sphere(Vector3(0.34, 0.38, 0.31)), _skin_mat, Vector3(0, 0.04, 0))
-	_part(_head, _sphere(Vector3(0.12, 0.10, 0.10)), _skin_mat, Vector3(0, -0.04, -0.29))
-	# Eyes, irises and pupils face toward -Z.
+	_head.name = "NeckHeadJoint"
+	_head.position = Vector3(0, 1.68, 0)
+	_rig.add_child(_head)
+	_ellipsoid(_head, Vector3(0.31, 0.35, 0.285), _skin, Vector3(0, 0.035, 0))
+	# Ears
 	for side in [-1.0, 1.0]:
-		var x := side * 0.13
-		_part(_head, _sphere(Vector3(0.085, 0.105, 0.055)), _mat(EYE_WHITE), Vector3(x, 0.10, -0.274))
-		_part(_head, _sphere(Vector3(0.047, 0.065, 0.025)), _mat(IRIS), Vector3(x, 0.10, -0.322))
-		_part(_head, _sphere(Vector3(0.023, 0.04, 0.014)), _mat(DARK), Vector3(x, 0.10, -0.342))
-		_part(_head, _capsule(0.027, 0.17), _hair_mat, Vector3(x, 0.245, -0.27), Vector3(0, 0, side * -0.16))
-	_part(_head, _capsule(0.025, 0.20), _mat(Color(0.30, 0.12, 0.10)), Vector3(0, -0.13, -0.285), Vector3(0, 0, PI * 0.5))
-	# Simple hair cap keeps the face readable and cheap to animate.
-	_part(_head, _sphere(Vector3(0.345, 0.18, 0.32)), _hair_mat, Vector3(0, 0.28, 0.035))
+		_ellipsoid(_head, Vector3(0.055, 0.085, 0.045), _skin, Vector3(side * 0.305, 0.015, 0))
+	# Eyes, iris and pupils. All face forward (-Z).
+	for side in [-1.0, 1.0]:
+		var eye_x := side * 0.115
+		_ellipsoid(_head, Vector3(0.071, 0.088, 0.035), _mat(EYE_WHITE), Vector3(eye_x, 0.085, -0.247))
+		_ellipsoid(_head, Vector3(0.039, 0.055, 0.018), _mat(IRIS), Vector3(eye_x, 0.082, -0.278))
+		_ellipsoid(_head, Vector3(0.019, 0.034, 0.010), _mat(PUPIL), Vector3(eye_x, 0.08, -0.294))
+		_ellipsoid(_head, Vector3(0.012, 0.014, 0.008), _mat(Color.WHITE), Vector3(eye_x - 0.012, 0.105, -0.304))
+		_part(_head, _capsule(0.018, 0.12), _hair, Vector3(eye_x, 0.205, -0.245), Vector3(0, 0, -side * 0.10))
+	# Nose and subtle smile.
+	_ellipsoid(_head, Vector3(0.052, 0.062, 0.055), _skin, Vector3(0, -0.025, -0.29))
+	_part(_head, _capsule(0.012, 0.12), _mat(MOUTH), Vector3(0, -0.155, -0.263), Vector3(0, 0, PI * 0.5))
+
+	# Hair silhouette differs clearly between protagonists.
+	if is_isis:
+		_ellipsoid(_head, Vector3(0.322, 0.19, 0.30), _hair, Vector3(0, 0.265, 0.035))
+		_ellipsoid(_head, Vector3(0.105, 0.29, 0.13), _hair, Vector3(-0.255, -0.12, 0.055), Vector3(0, 0, -0.08))
+		_ellipsoid(_head, Vector3(0.105, 0.29, 0.13), _hair, Vector3(0.255, -0.12, 0.055), Vector3(0, 0, 0.08))
+		_ellipsoid(_head, Vector3(0.19, 0.075, 0.11), _accent, Vector3(0, 0.28, -0.22))
+	else:
+		_ellipsoid(_head, Vector3(0.32, 0.17, 0.29), _hair, Vector3(0, 0.265, 0.025))
+		for i in range(5):
+			var x := (float(i) - 2.0) * 0.105
+			_ellipsoid(_head, Vector3(0.09, 0.105, 0.105), _hair, Vector3(x, 0.20, -0.205))
 
 	_arm_l = _make_arm(-1.0)
 	_arm_r = _make_arm(1.0)
@@ -91,67 +119,91 @@ func _build() -> void:
 
 
 func _make_arm(side: float) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.name = "LeftShoulder" if side < 0.0 else "RightShoulder"
-	pivot.position = Vector3(side * 0.34, 1.34, 0)
-	_root.add_child(pivot)
-	_part(pivot, _capsule(0.105, 0.48), _cloth_mat, Vector3(0, -0.25, 0))
+	var shoulder := Node3D.new()
+	shoulder.name = "LeftShoulder" if side < 0.0 else "RightShoulder"
+	shoulder.position = Vector3(side * 0.31, 1.34, 0)
+	_rig.add_child(shoulder)
+	_ellipsoid(shoulder, Vector3(0.13, 0.15, 0.14), _shirt, Vector3(0, -0.035, 0))
+	_part(shoulder, _capsule(0.105, 0.43), _shirt, Vector3(0, -0.255, 0))
 	var elbow := Node3D.new()
-	elbow.name = "Elbow"
-	elbow.position = Vector3(0, -0.48, 0)
-	pivot.add_child(elbow)
-	_part(elbow, _capsule(0.085, 0.43), _skin_mat, Vector3(0, -0.22, 0))
-	_part(elbow, _sphere(Vector3(0.085, 0.09, 0.075)), _skin_mat, Vector3(0, -0.46, -0.015))
-	return pivot
+	elbow.name = "ElbowJoint"
+	elbow.position = Vector3(0, -0.47, 0)
+	shoulder.add_child(elbow)
+	_part(elbow, _capsule(0.085, 0.39), _skin, Vector3(0, -0.205, 0))
+	_ellipsoid(elbow, Vector3(0.085, 0.105, 0.075), _skin, Vector3(0, -0.41, 0))
+	_ellipsoid(elbow, Vector3(0.075, 0.095, 0.06), _accent, Vector3(0, -0.06, 0))
+	if side < 0.0:
+		_elbow_l = elbow
+	else:
+		_elbow_r = elbow
+	return shoulder
 
 
 func _make_leg(side: float) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.name = "LeftHip" if side < 0.0 else "RightHip"
-	pivot.position = Vector3(side * 0.15, 0.64, 0)
-	_root.add_child(pivot)
-	_part(pivot, _capsule(0.13, 0.48), _pants_mat, Vector3(0, -0.25, 0))
+	var hip := Node3D.new()
+	hip.name = "LeftHip" if side < 0.0 else "RightHip"
+	hip.position = Vector3(side * 0.145, 0.65, 0)
+	_rig.add_child(hip)
+	_part(hip, _capsule(0.125, 0.43), _pants, Vector3(0, -0.225, 0))
 	var knee := Node3D.new()
-	knee.name = "Knee"
-	knee.position = Vector3(0, -0.48, 0)
-	pivot.add_child(knee)
-	_part(knee, _capsule(0.105, 0.43), _pants_mat, Vector3(0, -0.22, 0))
-	_part(knee, _sphere(Vector3(0.12, 0.075, 0.20)), _skin_mat, Vector3(0, -0.46, -0.07))
-	return pivot
+	knee.name = "KneeJoint"
+	knee.position = Vector3(0, -0.43, 0)
+	hip.add_child(knee)
+	_part(knee, _capsule(0.105, 0.40), _pants, Vector3(0, -0.205, 0))
+	_ellipsoid(knee, Vector3(0.115, 0.075, 0.19), _skin, Vector3(0, -0.425, -0.075))
+	_ellipsoid(knee, Vector3(0.12, 0.07, 0.22), _dark, Vector3(0, -0.435, -0.075))
+	if side < 0.0:
+		_knee_l = knee
+	else:
+		_knee_r = knee
+	return hip
 
 
 func _process(delta: float) -> void:
-	_time += delta * (5.5 + _speed * 2.0)
-	var swing := sin(_time) * 0.62 * _speed if _grounded and not _swimming else 0.0
-	var arm_swing := -swing * 0.75
+	if not is_instance_valid(_rig):
+		return
+	_time += delta * (5.8 + _speed * 2.0)
+	var stride := sin(_time) * 0.62 * _speed if _grounded and not _swimming else 0.0
+	var arm_stride := -stride * 0.72
 	if _swimming:
-		arm_swing = sin(_time) * 0.28
-		swing = sin(_time) * 0.20
+		stride = sin(_time) * 0.18
+		arm_stride = sin(_time) * 0.30
 	var blend := clampf(delta * 12.0, 0.0, 1.0)
-	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, swing, blend)
-	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -swing, blend)
-	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_swing, blend)
-	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -arm_swing, blend)
-	var body_y := -0.18 if _crouching else (0.0 if not _dead else -0.25)
-	_root.position.y = lerpf(_root.position.y, body_y + (absf(sin(_time * 2.0)) * 0.045 * _speed if _grounded else 0.0), blend)
-	_head.rotation.x = lerpf(_head.rotation.x, -0.12 if _crouching else 0.0, blend)
-	_root.rotation.z = lerpf(_root.rotation.z, 1.25 if _dead else 0.0, blend)
+	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, stride, blend)
+	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -stride, blend)
+	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_stride, blend)
+	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -arm_stride, blend)
+	_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, maxf(0.0, -stride) * 0.35, blend)
+	_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, maxf(0.0, stride) * 0.35, blend)
+	_knee_l.rotation.x = lerpf(_knee_l.rotation.x, maxf(0.0, -stride) * 0.75, blend)
+	_knee_r.rotation.x = lerpf(_knee_r.rotation.x, maxf(0.0, stride) * 0.75, blend)
+	var crouch_y := -0.17 if _crouching else 0.0
+	_rig.position.y = lerpf(_rig.position.y, crouch_y + (absf(sin(_time * 2.0)) * 0.035 * _speed if _grounded else 0.0), blend)
+	_head.rotation.x = lerpf(_head.rotation.x, -0.10 if _crouching else 0.0, blend)
+	_rig.rotation.z = lerpf(_rig.rotation.z, 1.25 if _dead else 0.0, blend)
 
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 0.82
+	material.roughness = 0.84
 	return material
 
 
-func _sphere(size: Vector3) -> SphereMesh:
+func _ellipsoid(parent: Node3D, radii: Vector3, material: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
-	mesh.radius = maxf(size.x, size.z)
-	mesh.height = size.y * 2.0
+	mesh.radius = 0.5
+	mesh.height = 1.0
 	mesh.radial_segments = 12
 	mesh.rings = 8
-	return mesh
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.scale = radii * 2.0
+	node.material_override = material
+	node.position = pos
+	node.rotation = rot
+	parent.add_child(node)
+	return node
 
 
 func _capsule(radius: float, height: float) -> CapsuleMesh:

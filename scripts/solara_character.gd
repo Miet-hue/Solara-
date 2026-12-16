@@ -88,8 +88,6 @@ func _build() -> void:
 	_make_limb("leg_r", Vector3(0.17, 0.65, 0), 0.39, 0.16, _cloth, false)
 	_make_limb("shin_l", Vector3(-0.17, 0.26, 0), 0.37, 0.14, _skin)
 	_make_limb("shin_r", Vector3(0.17, 0.26, 0), 0.37, 0.14, _skin, false)
-	_sphere(self, "FootL", Vector3(-0.17, 0.075, -0.09), Vector3(0.15, 0.09, 0.25), _accent)
-	_sphere(self, "FootR", Vector3(0.17, 0.075, -0.09), Vector3(0.15, 0.09, 0.25), _accent)
 
 
 func _sphere(parent: Node3D, node_name: String, pos: Vector3, scale: Vector3, mat: Material) -> MeshInstance3D:
@@ -119,6 +117,10 @@ func _make_limb(key: String, origin: Vector3, length: float, radius: float, mat:
 	mesh_node.position.y = -length * 0.48
 	mesh_node.material_override = mat
 	pivot.add_child(mesh_node)
+	if key.begins_with("forearm"):
+		_sphere(pivot, "Hand", Vector3(0, -length, -0.015), Vector3(0.105, 0.12, 0.09), _skin)
+	elif key.begins_with("shin"):
+		_sphere(pivot, "Foot", Vector3(0, -length + 0.015, -0.09), Vector3(0.15, 0.09, 0.25), _accent)
 	_parts[key] = pivot
 
 

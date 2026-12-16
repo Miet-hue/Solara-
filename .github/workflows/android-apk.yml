@@ -1,13 +1,15 @@
 name: SOLARA Android APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/solara-levy-isis-procedural-characters
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch:
+
+# Never consume both available runners with duplicate builds.
+concurrency:
+  group: solara-android-apk
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,7 +20,30 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.7
+    env:
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_SDK_ROOT: /opt/android-sdk
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
     steps:
+      - name: Install Android build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jdk fontconfig unzip wget
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/android-tools.zip
+          unzip -q /tmp/android-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+
+      - name: Install matching Godot Android export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
+          wget -q https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/android_debug.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
+          cp /tmp/godot-templates/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
+
       - name: Checkout
         uses: actions/checkout@v4
 

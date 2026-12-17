@@ -177,54 +177,7 @@ func _run() -> void:
 	await wait(0.5)
 	check(not door.open, "E closes it again")
 
-	# --- weather & warmth -------------------------------------------------------------
-	print("WEATHER")
-	world.weather.start_rain()
-	await wait(11.0)
-	check(world.weather.intensity > 0.95, "rain at full strength (%.2f)" % world.weather.intensity)
-	p.warmth = 60.0
-	await wait(5.0)
-	check(p.warmth >= 60.0, "warmth holds under the roof (%.1f)" % p.warmth)
-	var outside := center + Vector3(0, 0, -8)
-	stand(outside)
-	p.warmth = 60.0
-	await wait(5.0)
-	check(p.warmth < 57.0, "rain chills you outside (%.1f)" % p.warmth)
-
-	# Campfire
-	var fire: Dictionary = {}
-	for off2 in [Vector3(0, 0, -9), Vector3(0, 0, 9), Vector3(-9, 0, 0), Vector3(9, 0, 3), Vector3(-6, 0, -6)]:
-		fire = place.call("campfire", center + off2)
-		if fire.s != null:
-			break
-	check(fire.s != null and fire.s.is_lit(), "campfire built and lit (%s)" % fire.plan.reason)
-	if fire.s == null:
-		quit(1)
-		return
-	stand(fire.s.global_position + Vector3(1.5, 0, 0))
-	p.warmth = 40.0
-	await wait(3.0)
-	check(p.fire_heat > 0.0 and p.warmth > 45.0, "fire warms you even in the rain (%.1f)" % p.warmth)
-
-	# Lean-to
-	var lt: Dictionary = place.call("leanto", center + Vector3(6, 0, 0))
-	check(lt.s != null, "lean-to built (%s)" % lt.plan.reason)
-	if lt.s != null:
-		stand(lt.s.global_position)
-		await wait(0.2)
-		check(build.is_sheltered(p.global_position), "under the lean-to counts as sheltered")
-	world.weather.stop_rain()
-
-	# Freezing
-	p.warmth = 0.0
-	stand(center + Vector3(24, 0, 24))
-	world.weather.start_rain()
-	var hp0: float = p.health
-	await wait(2.0)
-	check(p.health < hp0, "at zero warmth you start freezing (%.1f -> %.1f)" % [hp0, p.health])
-	world.weather.stop_rain()
-	p.health = 100.0
-	p.warmth = 100.0
+	# Temperature and thirst were removed from SOLARA; weather remains visual/environmental only.
 
 	# --- bear vs walls -----------------------------------------------------------------
 	print("BEAR VS CABIN")

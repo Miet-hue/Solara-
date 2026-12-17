@@ -29,10 +29,11 @@ const COLORS := [Color(0.80, 0.33, 0.25), Color(0.25, 0.50, 0.80), Color(0.85, 0
 	Color(0.45, 0.70, 0.35), Color(0.65, 0.40, 0.75), Color(0.30, 0.70, 0.70), Color(0.85, 0.50, 0.60)]
 
 
-func setup(id: int, name_text: String, n: NetSync) -> void:
+func setup(id: int, name_text: String, n: NetSync, selected_character := "levy") -> void:
 	peer_id = id
 	player_name = name_text
 	net = n
+	character_id = Session.normalize_character(str(selected_character))
 	add_to_group("players")
 	var col: Color = COLORS[absi(id) % COLORS.size()]
 
@@ -54,7 +55,7 @@ func setup(id: int, name_text: String, n: NetSync) -> void:
 
 
 func set_character(id: String) -> void:
-	character_id = "isis" if id.to_lower() == "isis" else "levy"
+	character_id = Session.normalize_character(id)
 	if is_instance_valid(_visual):
 		_visual.configure(character_id)
 

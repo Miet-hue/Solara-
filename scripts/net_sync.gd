@@ -140,7 +140,7 @@ func _back_to_menu(msg: String) -> void:
 
 func _on_connected() -> void:
 	_set_status("Connected. Joining the world...")
-	_rpc_hello.rpc_id(1, Session.player_name)
+	_rpc_hello.rpc_id(1, Session.player_name, Session.character_id)
 
 
 func _on_connect_failed() -> void:
@@ -161,14 +161,15 @@ func _on_peer_disconnected(id: int) -> void:
 		_rpc_player_left.rpc(id)
 
 
-func _add_peer(id: int, pname: String) -> void:
+func _add_peer(id: int, pname: String, selected_character: String) -> void:
 	if id == my_id() or peers.has(id):
 		return
+	var character := Session.normalize_character(selected_character)
 	var av := RemotePlayer.new()
 	av.name = "Remote_%d" % id
 	world.add_child(av)
-	av.setup(id, pname, self)
-	peers[id] = {"name": pname, "avatar": av}
+	av.setup(id, pname, self, character)
+	peers[id] = {"name": pname, "character_id": character, "avatar": av}
 	print("[net] %s joined (peer %d)" % [pname, id])
 	world.hud.toast("%s joined the game" % pname)
 
@@ -200,23 +201,23 @@ func position_of(id: int) -> Vector3:
 # --- handshake ------------------------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_hello(pname: String) -> void:
+func _rpc_hello(pname: String, selected_character: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	_add_peer(id, pname)
-	# Tell the newcomer about everyone already here, and everyone about them.
-	_rpc_player_joined.rpc_id(id, 1, Session.player_name)
+	var character := Session.normalize_character(selected_character)
+	_add_peer(id, pname, character)
+	_rpc_player_joined.rpc_id(id, 1, Session.player_name, Session.character_id)
 	for pid in peers:
 		if pid != id:
-			_rpc_player_joined.rpc_id(id, pid, peers[pid].name)
-			_rpc_player_joined.rpc_id(pid, id, pname)
+			_rpc_player_joined.rpc_id(id, pid, peers[pid].name, peers[pid].character_id)
+			_rpc_player_joined.rpc_id(pid, id, pname, character)
 	_rpc_welcome.rpc_id(id, world.snapshot_world())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_player_joined(id: int, pname: String) -> void:
-	_add_peer(id, pname)
+func _rpc_player_joined(id: int, pname: String, selected_character: String) -> void:
+	_add_peer(id, pname, selected_character)
 
 
 @rpc("authority", "call_remote", "reliable")

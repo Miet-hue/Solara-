@@ -10,6 +10,7 @@ var _status: Label
 var _controls_panel: PanelContainer
 var _waiting_action := ""
 var _control_buttons: Dictionary = {}
+var _character_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -43,6 +44,26 @@ func _ready() -> void:
 	box.add_child(title)
 
 	box.add_child(_spacer(10))
+	box.add_child(_caption("Escolha seu personagem"))
+	var character_row := HBoxContainer.new()
+	character_row.add_theme_constant_override("separation", 10)
+	box.add_child(character_row)
+	var levy_button := _button("LEVY\\nMasculino", _select_levy)
+	levy_button.name = "CharacterLevy"
+	levy_button.toggle_mode = true
+	levy_button.custom_minimum_size = Vector2(0, 64)
+	levy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	character_row.add_child(levy_button)
+	var isis_button := _button("ISIS\\nFeminino", _select_isis)
+	isis_button.name = "CharacterIsis"
+	isis_button.toggle_mode = true
+	isis_button.custom_minimum_size = Vector2(0, 64)
+	isis_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	character_row.add_child(isis_button)
+	_character_buttons = {"levy": levy_button, "isis": isis_button}
+	_refresh_character_selection()
+
+	box.add_child(_spacer(6))
 	box.add_child(_caption("Your name"))
 	_name = LineEdit.new()
 	_name.text = Session.player_name
@@ -125,6 +146,26 @@ func _button(t: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(0, 40)
 	b.pressed.connect(cb)
 	return b
+
+
+func _select_levy() -> void:
+	_select_character("levy")
+
+
+func _select_isis() -> void:
+	_select_character("isis")
+
+
+func _select_character(id: String) -> void:
+	Session.character_id = Session.normalize_character(id)
+	_refresh_character_selection()
+
+
+func _refresh_character_selection() -> void:
+	for id in _character_buttons:
+		var button: Button = _character_buttons[id]
+		button.button_pressed = id == Session.character_id
+		button.text = ("✓ " if button.button_pressed else "") + ("LEVY\\nMasculino" if id == "levy" else "ISIS\\nFeminino")
 
 
 func _take_name() -> void:

@@ -548,6 +548,7 @@ func _build_player() -> void:
 	player = PlayerController.new()
 	player.name = "Player"
 	add_child(player)
+	player.set_character(Session.character_id)
 	player.global_position = _shore_spawn()
 	_add_pollen(player.head)
 

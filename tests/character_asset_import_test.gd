@@ -24,14 +24,16 @@ func _audit_asset(label: String, path: String, is_animation_asset: bool) -> void
 	root.add_child(instance)
 	var report := {"meshes": 0, "skeletons": [], "players": []}
 	_inspect(instance, report)
-	var skeleton_count := report["skeletons"].size()
+	var skeletons: Array = report["skeletons"]
+	var players: Array = report["players"]
+	var skeleton_count: int = skeletons.size()
 	var clip_count := 0
-	for player in report["players"]:
+	for player in players:
 		clip_count += player["clips"].size()
 	print("GLB_AUDIT %s meshes=%d skeletons=%d animation_players=%d clips=%d" % [
-		label, report["meshes"], skeleton_count, report["players"].size(), clip_count
+		label, report["meshes"], skeleton_count, players.size(), clip_count
 	])
-	for skeleton in report["skeletons"]:
+	for skeleton in skeletons:
 		print("GLB_SKELETON %s/%s bones=%s" % [label, skeleton["name"], ",".join(skeleton["bones"])])
 	for player in report["players"]:
 		print("GLB_ANIMATIONS %s/%s clips=%s" % [label, player["name"], ",".join(player["clips"])])

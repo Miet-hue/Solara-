@@ -445,17 +445,13 @@ func _build_mobile_controls() -> void:
 	var bag := _make_touch_button("MOCHILA", Vector2(-104, -304), Vector2(86, 54))
 	bag.name = "MobileBackpack"
 	bag.pressed.connect(toggle_backpack)
-	var camera_button := _make_touch_button("CÂMERA", Vector2(-205, -304), Vector2(86, 54))
-	camera_button.name = "MobileCameraMode"
-	camera_button.pressed.connect(func() -> void: mobile_camera_requested.emit())
 	_mobile_shift_lock_button = _make_touch_button("LOCK: OFF", Vector2(-205, -374), Vector2(86, 54))
 	_mobile_shift_lock_button.name = "MobileShiftLock"
 	_mobile_shift_lock_button.pressed.connect(func() -> void: mobile_shift_lock_requested.emit())
-	for control in [jump, crouch, sprint, bag, camera_button, _mobile_shift_lock_button]:
+	for control in [jump, crouch, sprint, bag, _mobile_shift_lock_button]:
 		_mobile_controls.append(control)
 
 
-signal mobile_camera_requested
 signal mobile_shift_lock_requested
 var _mobile_shift_lock_button: Button
 

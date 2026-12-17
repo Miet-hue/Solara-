@@ -141,7 +141,6 @@ func _ready() -> void:
 	hud.mobile_move_changed.connect(player.set_mobile_move)
 	hud.mobile_look_delta.connect(player.apply_mobile_look)
 	hud.mobile_action_requested.connect(_on_mobile_action_requested)
-	hud.mobile_camera_requested.connect(player.cycle_camera_mode)
 	hud.mobile_shift_lock_requested.connect(_toggle_mobile_shift_lock)
 	hud.set_mobile_shift_lock(player.shift_lock_enabled)
 
@@ -951,7 +950,8 @@ func _use_tool() -> void:
 	var held := player.held
 	if held == "rod":
 		_use_cd = ROCK_COOLDOWN
-		player.hand.swing()
+		if is_instance_valid(player.world_hand):
+			player.world_hand.swing()
 		player.play_tool_action("punch")
 		var unarmed_target := _melee_target(v[0], v[1], 2.0)
 		if unarmed_target != null:
@@ -959,7 +959,8 @@ func _use_tool() -> void:
 		return
 	if held == "rock":
 		_use_cd = ROCK_COOLDOWN
-		player.hand.swing()
+		if is_instance_valid(player.world_hand):
+			player.world_hand.swing()
 		player.play_tool_action(held)
 		var victim := _melee_target(v[0], v[1], 2.2)
 		if victim != null:
@@ -975,7 +976,8 @@ func _use_tool() -> void:
 
 	var stats: Dictionary = Items.TOOLS[held]
 	_use_cd = float(stats.cooldown)
-	player.hand.swing()
+	if is_instance_valid(player.world_hand):
+		player.world_hand.swing()
 	player.play_tool_action(held)
 
 	if held == "bow":

@@ -27,13 +27,13 @@ func _run() -> void:
 	p.set_character("isis")
 	await process_frame
 	var mount_ok := is_instance_valid(p.world_hand) and p.world_hand.get_parent() == p.character_visual.get_tool_mount()
-	var isis_arms: bool = p.hand._arm_sleeve.albedo_color.is_equal_approx(Color(0.55, 0.20, 0.37))
+	var isis_selected: bool = p.character_visual.character_id == "isis"
 	p.set_character("levy")
 	await process_frame
-	var levy_arms: bool = p.hand._arm_sleeve.albedo_color.is_equal_approx(Color(0.13, 0.34, 0.57))
+	var levy_selected: bool = p.character_visual.character_id == "levy"
 	mount_ok = mount_ok and is_instance_valid(p.world_hand) and p.world_hand.get_parent() == p.character_visual.get_tool_mount()
 	all_ok = _check(mount_ok, "ferramenta em 3ª pessoa continua na mão após trocar de personagem") and all_ok
-	all_ok = _check(isis_arms and levy_arms, "braços em 1ª pessoa seguem Isis e Levy") and all_ok
+	all_ok = _check(isis_selected and levy_selected and p.hand == null, "Levy e Isis alternam sem criar braços de primeira pessoa") and all_ok
 
 	var before := p.action_serial
 	p.play_tool_action("axe")

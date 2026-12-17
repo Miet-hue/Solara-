@@ -13,7 +13,7 @@ func _initialize() -> void:
 	_check(hud.has_signal("mobile_move_changed"), "HUD exposes virtual movement input")
 	_check(hud.has_signal("mobile_look_delta"), "HUD exposes touch camera input")
 	_check(hud.has_signal("mobile_action_requested"), "HUD exposes one contextual action")
-	_check(hud.has_signal("mobile_camera_requested"), "HUD exposes touch camera mode switch")
+	_check(not hud.has_signal("mobile_camera_requested"), "third-person camera mode cannot be switched on touch")
 	var player := PlayerController.new()
 	root.add_child(player)
 	await process_frame

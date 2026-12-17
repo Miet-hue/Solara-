@@ -99,8 +99,8 @@ func _run() -> void:
 	print("  INFO  player rest=%s (dropped at %s), floor=%s" % [
 		str(rest_pos), str(fall_point), str(player.is_on_floor())])
 	var physical_ground_y := float(ground_hit.get("position", Vector3(0.0, -9999.0, 0.0)).y)
-	var hit_is_terrain := not ground_hit.is_empty() and ground_hit.get("collider") == terrain
-	var landed_on_surface := grounded and hit_is_terrain and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
+	var hit_is_terrain: bool = not ground_hit.is_empty() and ground_hit.get("collider") == terrain
+	var landed_on_surface: bool = grounded and hit_is_terrain and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
 	ok = ok and landed_on_surface
 	print("  %s jogador pousa sobre o collider físico do terreno (floor=%s, collider_terrain=%s, delta=%.3f)" % [
 		"PASS" if landed_on_surface else "FAIL", str(grounded), str(hit_is_terrain), feet_y - physical_ground_y

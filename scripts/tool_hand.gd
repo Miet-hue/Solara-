@@ -36,16 +36,33 @@ func _ready() -> void:
 	var rmi := _part(rock, Flora.rock(71), null, Vector3.ZERO)
 	rmi.scale = Vector3(0.11, 0.09, 0.11)
 
+	# Full-size survival axe: longer haft, reinforced socket and a broad forged blade.
 	var axe := _item("axe")
-	_part(axe, _cyl(0.018, 0.022, 0.62), wood, Vector3(0, 0.18, 0))
-	_part(axe, _boxm(Vector3(0.05, 0.11, 0.2)), stone, Vector3(0, 0.44, -0.07))
-	_part(axe, _boxm(Vector3(0.06, 0.05, 0.06)), lashing, Vector3(0, 0.44, 0))
+	axe.scale = Vector3.ONE * 1.28
+	_part(axe, _cyl(0.020, 0.025, 0.78), wood, Vector3(0, 0.25, 0))
+	_part(axe, _cyl(0.026, 0.026, 0.20), dark, Vector3(0, 0.07, 0))
+	for wrap_y in [-0.015, 0.035, 0.085]:
+		_part(axe, _cyl(0.027, 0.027, 0.018), lashing, Vector3(0, wrap_y, 0))
+	_part(axe, _boxm(Vector3(0.105, 0.18, 0.12)), dark, Vector3(0.025, 0.59, 0))
+	_part(axe, _boxm(Vector3(0.265, 0.205, 0.075)), steel, Vector3(-0.105, 0.59, -0.005))
+	_part(axe, _boxm(Vector3(0.035, 0.18, 0.082)), stone, Vector3(-0.255, 0.59, -0.005))
+	_part(axe, _boxm(Vector3(0.105, 0.12, 0.11)), steel, Vector3(0.115, 0.59, 0))
+	_part(axe, _boxm(Vector3(0.075, 0.025, 0.082)), lashing, Vector3(-0.07, 0.695, -0.006))
 
+	# Mining pickaxe: longer handle, heavy central socket and two tapered striking ends.
 	var pickaxe := _item("pickaxe")
-	_part(pickaxe, _cyl(0.016, 0.02, 0.58), wood, Vector3(0, 0.16, 0))
-	_part(pickaxe, _boxm(Vector3(0.30, 0.055, 0.075)), steel, Vector3(0, 0.43, -0.015))
-	_part(pickaxe, _boxm(Vector3(0.09, 0.10, 0.085)), steel, Vector3(-0.105, 0.43, -0.015))
-	_part(pickaxe, _boxm(Vector3(0.09, 0.10, 0.085)), steel, Vector3(0.105, 0.43, -0.015))
+	pickaxe.scale = Vector3.ONE * 1.32
+	_part(pickaxe, _cyl(0.018, 0.023, 0.78), wood, Vector3(0, 0.24, 0))
+	_part(pickaxe, _cyl(0.025, 0.025, 0.19), dark, Vector3(0, 0.06, 0))
+	for wrap_y in [-0.005, 0.045, 0.095]:
+		_part(pickaxe, _cyl(0.026, 0.026, 0.018), lashing, Vector3(0, wrap_y, 0))
+	_part(pickaxe, _boxm(Vector3(0.43, 0.075, 0.09)), steel, Vector3(0, 0.61, 0))
+	_part(pickaxe, _boxm(Vector3(0.14, 0.15, 0.12)), dark, Vector3(0, 0.61, 0))
+	var pick_left := _part(pickaxe, _cyl(0.006, 0.048, 0.27), steel, Vector3(-0.32, 0.61, 0))
+	pick_left.rotation.z = PI * 0.5
+	var pick_right := _part(pickaxe, _cyl(0.006, 0.048, 0.27), steel, Vector3(0.32, 0.61, 0))
+	pick_right.rotation.z = -PI * 0.5
+	_part(pickaxe, _boxm(Vector3(0.075, 0.025, 0.095)), lashing, Vector3(0, 0.705, 0))
 
 	var hatchet := _item("hatchet")
 	_part(hatchet, _cyl(0.016, 0.02, 0.5), wood, Vector3(0, 0.14, 0))

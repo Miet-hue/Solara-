@@ -247,19 +247,43 @@ func _process(delta: float) -> void:
 		knee_r_target = -0.72
 		body_lean = -0.08
 
-	if _action == "axe" or _action == "hatchet":
+	var action_body_lean := 0.0
+	var action_body_twist := 0.0
+	var action_body_roll := 0.0
+	var action_shift := 0.0
+	if _action in ["axe", "hatchet", "pickaxe"]:
+		# Three readable phases: load, impact and recovery. Pickaxe uses a
+		# stronger overhead arc; the torso counter-rotates to sell the weight.
 		var phase := clampf(_action_t / ACTION_DURATION, 0.0, 1.0)
+		var is_pickaxe := _action == "pickaxe"
+		var windup := -1.28 if is_pickaxe else -1.05
+		var impact := 1.48 if is_pickaxe else 1.30
 		var chop_pose := 0.0
-		if phase < 0.28:
-			chop_pose = -1.05 * (phase / 0.28)
+		if phase < 0.30:
+			chop_pose = windup * (phase / 0.30)
+			var load_t := phase / 0.30
+			action_body_lean = -0.10 * load_t
+			action_body_twist = 0.18 * load_t
+			action_body_roll = -0.045 * load_t
+			action_shift = -0.035 * load_t
 		elif phase < 0.62:
-			chop_pose = lerpf(-1.05, 1.30, smoothstep(0.28, 0.62, phase))
+			var hit_t := smoothstep(0.30, 0.62, phase)
+			chop_pose = lerpf(windup, impact, hit_t)
+			action_body_lean = lerpf(-0.10, 0.22, hit_t)
+			action_body_twist = lerpf(0.18, -0.13, hit_t)
+			action_body_roll = lerpf(-0.045, 0.065, hit_t)
+			action_shift = lerpf(-0.035, 0.055, hit_t)
 		else:
-			chop_pose = lerpf(1.30, 0.0, smoothstep(0.62, 1.0, phase))
+			var recover_t := smoothstep(0.62, 1.0, phase)
+			chop_pose = lerpf(impact, 0.0, recover_t)
+			action_body_lean = lerpf(0.22, 0.0, recover_t)
+			action_body_twist = lerpf(-0.13, 0.0, recover_t)
+			action_body_roll = lerpf(0.065, 0.0, recover_t)
+			action_shift = lerpf(0.055, 0.0, recover_t)
 		arm_r_target = chop_pose
-		elbow_r_target = 0.22 + absf(chop_pose) * 0.32
-		arm_l_target = -0.28
-		elbow_l_target = 0.18
+		elbow_r_target = 0.28 + absf(chop_pose) * 0.34
+		arm_l_target = -0.34 if is_pickaxe else -0.28
+		elbow_l_target = 0.24 if is_pickaxe else 0.18
 	elif _action != "":
 		var phase2 := clampf(_action_t / ACTION_DURATION, 0.0, 1.0)
 		var strike := sin(phase2 * PI)
@@ -277,9 +301,11 @@ func _process(delta: float) -> void:
 	_knee_r.rotation.x = lerpf(_knee_r.rotation.x, knee_r_target, blend)
 	var bob := absf(sin(_time * 2.0)) * 0.035 * _speed if _grounded and not _crouching else 0.0
 	_rig.position.y = lerpf(_rig.position.y, crouch_y + bob, blend)
-	_rig.rotation.x = lerpf(_rig.rotation.x, body_lean, blend)
+	_rig.rotation.x = lerpf(_rig.rotation.x, body_lean + action_body_lean, blend)
+	_rig.rotation.y = lerpf(_rig.rotation.y, action_body_twist, blend)
+	_rig.position.x = lerpf(_rig.position.x, action_shift, blend)
 	_head.rotation.x = lerpf(_head.rotation.x, -0.10 if _crouching else 0.0, blend)
-	_rig.rotation.z = lerpf(_rig.rotation.z, 1.25 if _dead else 0.0, blend)
+	_rig.rotation.z = lerpf(_rig.rotation.z, (1.25 if _dead else 0.0) + action_body_roll, blend)
 
 
 func _mat(color: Color) -> StandardMaterial3D:

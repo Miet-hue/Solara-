@@ -378,8 +378,16 @@ func _wall_toward_player(delta: float) -> bool:
 	return true
 
 
-static func _alive(n: Node3D) -> bool:
-	if n == null or not is_instance_valid(n) or n.is_queued_for_deletion():
+static func _alive(n: Variant) -> bool:
+	# Targets can be freed by damage/departing peers between physics ticks.
+	# Accept Variant so GDScript can validate the instance before enforcing
+	# Node3D-specific access; a typed Node3D parameter rejects stale objects
+	# before this guard can run.
+	if n == null or not is_instance_valid(n):
+		return false
+	if not (n is Node3D):
+		return false
+	if n.is_queued_for_deletion():
 		return false
 	if n is PlayerController:
 		return (n as PlayerController).alive

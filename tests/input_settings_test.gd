@@ -12,8 +12,12 @@ func _initialize() -> void:
 	_check(InputMap.action_get_events("move_forward")[0].physical_keycode == KEY_I, "remap applied to InputMap")
 	_check(not InputSettings.remap("move_back", _key_event(KEY_I)), "duplicate binding rejected")
 	_check(not InputSettings.remap("jump", _key_event(KEY_ESCAPE)), "reserved escape key rejected")
+	_check(InputMap.has_action("hotbar_1"), "hotbar actions are registered")
+	_check(InputSettings.remap("hotbar_1", _key_event(KEY_F2)), "hotbar key can be remapped")
+	_check(InputMap.action_get_events("hotbar_1")[0].physical_keycode == KEY_F2, "custom hotbar binding is applied")
 	InputSettings.reset_defaults()
 	_check(InputMap.action_get_events("move_forward")[0].physical_keycode == KEY_W, "defaults restored")
+	_check(InputMap.action_get_events("hotbar_1")[0].physical_keycode == KEY_1, "hotbar default binding is restored")
 	print("PASS: input settings actions, remapping, conflicts and reset")
 	quit(0)
 

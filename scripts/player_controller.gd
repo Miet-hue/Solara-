@@ -358,6 +358,7 @@ func hotbar() -> Array:
 	for t in Items.HOTBAR_ORDER:
 		if tools.has(t):
 			out.append(t)
+	out.resize(mini(out.size(), 5))
 	return out
 
 

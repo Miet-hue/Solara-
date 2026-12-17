@@ -1,0 +1,41 @@
+extends SceneTree
+
+const ForestHUD = preload("res://scripts/forest_hud.gd")
+
+var selected_slot := -1
+
+
+func _initialize() -> void:
+	var hud := ForestHUD.new()
+	root.add_child(hud)
+	await process_frame
+	_check(hud.hotbar_slots.size() == 5, "five interactive hotbar slots are created")
+	hud._update_hotbar(["rod", "axe", "pickaxe", "rock", "bandage", "knife"], "axe")
+	_check(hud._hotbar_items.size() == 5, "hotbar never exposes more than five quick slots")
+	_check(hud._selected_slot == 1, "currently equipped item is highlighted")
+	_check(hud.hotbar_slot_labels[2].text.to_lower().contains("pickaxe"), "pickaxe appears in the hotbar")
+	hud.hotbar_select_requested.connect(_capture_hotbar)
+	hud.hotbar_slots[2].pressed.emit()
+	_check(selected_slot == 2, "touch/click selection emits the correct slot")
+	_check(not hud.hotbar_slots[4].disabled, "occupied fifth slot is enabled")
+	_check(not hud.hotbar_slots[0].disabled, "rod remains selectable")
+	hud.toggle_hud_visibility()
+	_check(hud.hud_mode == 2, "HUD can be hidden")
+	_check(not hud.hotbar_panel.visible, "hotbar hides with the HUD")
+	_check(hud.hud_toggle_button.visible and hud.hud_toggle_button.text == "HUD OFF", "restore control remains visible")
+	hud.toggle_hud_visibility()
+	_check(hud.hud_mode == 0 and hud.hotbar_panel.visible, "HUD can be restored")
+	print("PASS: five-slot hotbar, touch selection and hide/restore HUD")
+	quit(0)
+
+
+func _capture_hotbar(slot_index: int) -> void:
+	selected_slot = slot_index
+
+
+func _check(condition: bool, description: String) -> void:
+	if condition:
+		print("PASS: ", description)
+	else:
+		push_error("FAIL: " + description)
+		quit(1)

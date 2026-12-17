@@ -22,9 +22,13 @@ var net_label: Label
 var fade: ColorRect
 var inv_label: Label
 var hotbar_label: Label
+signal hotbar_select_requested(slot_index: int)
+
 var hotbar_panel: PanelContainer
-var hotbar_slots: Array[PanelContainer] = []
+var hotbar_slots: Array[Button] = []
 var hotbar_slot_labels: Array[Label] = []
+var hud_toggle_button: Button
+var _hotbar_items: Array[String] = []
 var _selected_slot := 0
 var crosshair: Label
 var side_panel: PanelContainer
@@ -215,6 +219,7 @@ func _ready() -> void:
 
 	_build_vitals()
 	_build_hotbar()
+	_build_hud_toggle()
 	_build_backpack()
 	_build_game_over()
 
@@ -307,7 +312,7 @@ func _build_hotbar() -> void:
 	hotbar_panel.offset_right = 205
 	hotbar_panel.offset_top = -78
 	hotbar_panel.offset_bottom = -12
-	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	hotbar_panel.add_theme_stylebox_override("panel", _bg(0.58))
 	add_child(hotbar_panel)
 
@@ -316,19 +321,42 @@ func _build_hotbar() -> void:
 	row.add_theme_constant_override("separation", 7)
 	hotbar_panel.add_child(row)
 	for i in 5:
-		var slot := PanelContainer.new()
+		var slot := Button.new()
+		slot.name = "HotbarSlot%d" % (i + 1)
 		slot.custom_minimum_size = Vector2(72, 54)
-		slot.add_theme_stylebox_override("panel", _hotbar_style(i == _selected_slot))
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.add_theme_stylebox_override("normal", _hotbar_style(i == _selected_slot))
+		slot.add_theme_stylebox_override("hover", _hotbar_style(true))
+		slot.add_theme_stylebox_override("pressed", _hotbar_style(true))
+		slot.add_theme_stylebox_override("disabled", _hotbar_style(false))
+		slot.pressed.connect(_on_hotbar_slot_pressed.bind(i))
 		row.add_child(slot)
 		var label := Label.new()
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size", 12)
 		label.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
 		_outline(label)
 		slot.add_child(label)
 		hotbar_slots.append(slot)
 		hotbar_slot_labels.append(label)
+
+
+func _build_hud_toggle() -> void:
+	hud_toggle_button = Button.new()
+	hud_toggle_button.name = "HudVisibilityToggle"
+	hud_toggle_button.text = "HUD ON"
+	hud_toggle_button.anchor_left = 1.0
+	hud_toggle_button.anchor_right = 1.0
+	hud_toggle_button.offset_left = -260
+	hud_toggle_button.offset_right = -190
+	hud_toggle_button.offset_top = 16
+	hud_toggle_button.offset_bottom = 48
+	hud_toggle_button.focus_mode = Control.FOCUS_NONE
+	hud_toggle_button.pressed.connect(toggle_hud_visibility)
+	add_child(hud_toggle_button)
 
 
 func _hotbar_style(selected: bool) -> StyleBoxFlat:
@@ -340,14 +368,27 @@ func _hotbar_style(selected: bool) -> StyleBoxFlat:
 
 
 func _update_hotbar(items: Array, selected_item: String) -> void:
-	_selected_slot = items.find(selected_item)
+	_hotbar_items.clear()
+	for item in items:
+		if _hotbar_items.size() >= 5:
+			break
+		_hotbar_items.append(String(item))
+	_selected_slot = _hotbar_items.find(selected_item)
 	for i in 5:
-		var item := String(items[i]) if i < items.size() else ""
+		var item := _hotbar_items[i] if i < _hotbar_items.size() else ""
 		var display := Items.label(item) if item != "" else "Vazio"
 		if item != "" and Items.TOOLS.has(item):
-			display = Items.TOOLS[item].label
+			display = String(Items.TOOLS[item].label)
 		hotbar_slot_labels[i].text = "%d\n%s" % [i + 1, display]
-		hotbar_slots[i].add_theme_stylebox_override("panel", _hotbar_style(i == _selected_slot))
+		var style := _hotbar_style(i == _selected_slot)
+		hotbar_slots[i].add_theme_stylebox_override("normal", style)
+		hotbar_slots[i].add_theme_stylebox_override("hover", _hotbar_style(true))
+		hotbar_slots[i].disabled = item == ""
+
+
+func _on_hotbar_slot_pressed(slot_index: int) -> void:
+	if slot_index >= 0 and slot_index < _hotbar_items.size():
+		hotbar_select_requested.emit(slot_index)
 
 
 func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
@@ -530,19 +571,36 @@ func toggle_help() -> void:
 	_apply_hud_mode()
 
 
+## Persistent touch control: hides the HUD but remains available to restore it.
+func toggle_hud_visibility() -> void:
+	hud_mode = 0 if hud_mode == 2 else 2
+	_apply_hud_mode()
+
+
 func _apply_hud_mode() -> void:
+	var hud_visible := hud_mode != 2
 	help_panel.visible = hud_mode == 1
 	hint_label.visible = hud_mode == 0
-	stats_panel.visible = hud_mode != 2
-	vitals_panel.visible = hud_mode != 2 and _survival
-	hotbar_panel.visible = hud_mode != 2 and _survival
-	if hud_mode == 2:
+	stats_panel.visible = hud_visible
+	vitals_panel.visible = hud_visible and _survival
+	hotbar_panel.visible = hud_visible and _survival
+	crosshair.visible = hud_visible
+	prompt_label.visible = hud_visible and prompt_label.text != ""
+	warning_label.visible = hud_visible and warning_label.text != ""
+	side_panel.visible = hud_visible and side_label.text != ""
+	compass_label.visible = hud_visible and compass_label.text != ""
+	net_label.visible = hud_visible and net_label.text != ""
+	toast_label.visible = hud_visible
+	hud_toggle_button.visible = true
+	hud_toggle_button.text = "HUD ON" if hud_visible else "HUD OFF"
+	if not hud_visible:
 		backpack_open = false
 		backpack_panel.visible = false
 
 
 func toast(text: String) -> void:
 	toast_label.text = text
+	toast_label.visible = hud_mode != 2
 	toast_label.modulate.a = 1.0
 	_toast_t = 3.5
 
@@ -553,11 +611,12 @@ func set_stats(lines: String) -> void:
 
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
+	prompt_label.visible = hud_mode != 2 and text != ""
 
 
 func set_warning(text: String) -> void:
 	warning_label.text = text
-	warning_label.visible = text != ""
+	warning_label.visible = hud_mode != 2 and text != ""
 
 
 func flash_hurt(amount: float) -> void:
@@ -649,7 +708,7 @@ func _set_bar(key: String, value: float, alarm: bool) -> void:
 ## The crafting list or build palette, pinned to the right edge.
 func set_side_panel(text: String) -> void:
 	side_label.text = text
-	side_panel.visible = text != ""
+	side_panel.visible = hud_mode != 2 and text != ""
 
 
 func set_net(text: String) -> void:

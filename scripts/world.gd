@@ -135,6 +135,7 @@ func _ready() -> void:
 	hud = ForestHUD.new()
 	hud.name = "HUD"
 	add_child(hud)
+	hud.hotbar_select_requested.connect(_on_hotbar_select_requested)
 
 	capeta = CapetaAuditor.new()
 	capeta.name = "CAPETA"
@@ -631,6 +632,17 @@ const FUEL_BRANCH := 120.0
 const FUEL_LOG := 300.0
 
 
+func _on_hotbar_select_requested(slot_index: int) -> void:
+	if game_over or craft_open or build.active or not player.alive:
+		return
+	var bar := player.hotbar()
+	if slot_index < 0 or slot_index >= bar.size():
+		return
+	var item := String(bar[slot_index])
+	if player.equip(item):
+		hud.toast("Equipado: %s" % Items.label(item))
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -677,7 +689,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 
-	# Number keys: craft, pick a build piece, or choose the held item.
+	# Number keys retain crafting/build shortcuts; quick slots use remappable actions.
 	if event.keycode == KEY_I:
 		hud.toggle_backpack()
 		get_viewport().set_input_as_handled()
@@ -687,13 +699,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		var n: int = event.keycode - KEY_1
 		if craft_open:
 			_craft(n)
+			return
 		elif build.active:
 			build.select(n)
-		else:
-			var bar := player.hotbar()
-			if n < bar.size():
-				player.equip(bar[n])
-		return
+			return
+
+	for slot_index in range(5):
+		if event.is_action_pressed("hotbar_%d" % (slot_index + 1)):
+			_on_hotbar_select_requested(slot_index)
+			get_viewport().set_input_as_handled()
+			return
 
 	match event.keycode:
 		KEY_P:

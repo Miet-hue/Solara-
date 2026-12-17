@@ -15,7 +15,12 @@ const ACTIONS := {
 	"fly_down": {"label": "Descer em voo", "key": KEY_CTRL},
 	"eat": {"label": "Comer", "key": KEY_Q},
 	"drink": {"label": "Beber", "key": KEY_X},
-	"bandage": {"label": "Usar bandagem", "key": KEY_Z}
+	"bandage": {"label": "Usar bandagem", "key": KEY_Z},
+	"hotbar_1": {"label": "Atalho da hotbar 1", "key": KEY_1},
+	"hotbar_2": {"label": "Atalho da hotbar 2", "key": KEY_2},
+	"hotbar_3": {"label": "Atalho da hotbar 3", "key": KEY_3},
+	"hotbar_4": {"label": "Atalho da hotbar 4", "key": KEY_4},
+	"hotbar_5": {"label": "Atalho da hotbar 5", "key": KEY_5}
 }
 
 static var _initialized := false

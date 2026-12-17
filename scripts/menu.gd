@@ -31,19 +31,44 @@ func _ready() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
+	var viewport_size := get_viewport_rect().size
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(minf(760.0, viewport_size.x - 36.0), minf(840.0, viewport_size.y - 32.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	center.add_child(scroll)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(minf(700.0, viewport_size.x - 64.0), 0.0)
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color(0.025, 0.075, 0.09, 0.91)
+	card_style.border_color = Color(0.62, 0.78, 0.58, 0.75)
+	card_style.set_border_width_all(2)
+	card_style.set_corner_radius_all(22)
+	card_style.content_margin_left = 30
+	card_style.content_margin_right = 30
+	card_style.content_margin_top = 26
+	card_style.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", card_style)
+	scroll.add_child(card)
+
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(420, 0)
-	box.add_theme_constant_override("separation", 12)
-	center.add_child(box)
+	box.add_theme_constant_override("separation", 16)
+	card.add_child(box)
 
 	var title := Label.new()
 	title.text = "SOLARA"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 44)
-	title.add_theme_color_override("font_color", Color(0.86, 0.92, 0.78))
+	title.add_theme_font_size_override("font_size", 68)
+	title.add_theme_color_override("font_color", Color(0.94, 0.88, 0.66))
+	title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
+	title.add_theme_constant_override("shadow_offset_x", 2)
+	title.add_theme_constant_override("shadow_offset_y", 3)
 	box.add_child(title)
 
-	box.add_child(_spacer(10))
+	var subtitle := _caption("SOBREVIVA • EXPLORE • CONSTRUA")
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(subtitle)
+	box.add_child(_spacer(6))
 	box.add_child(_caption("Escolha seu personagem"))
 	var character_row := HBoxContainer.new()
 	character_row.add_theme_constant_override("separation", 10)
@@ -51,7 +76,7 @@ func _ready() -> void:
 	var levy_button := _button("LEVY\\nMasculino", _select_levy)
 	levy_button.name = "CharacterLevy"
 	levy_button.toggle_mode = true
-	levy_button.custom_minimum_size = Vector2(0, 64)
+	levy_button.custom_minimum_size = Vector2(0, 96)
 	levy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	character_row.add_child(levy_button)
 	var isis_button := _button("ISIS\\nFeminino", _select_isis)
@@ -64,28 +89,32 @@ func _ready() -> void:
 	_refresh_character_selection()
 
 	box.add_child(_spacer(6))
-	box.add_child(_caption("Your name"))
+	box.add_child(_caption("SEU NOME"))
 	_name = LineEdit.new()
 	_name.text = Session.player_name
 	_name.max_length = 20
+	_name.custom_minimum_size.y = 56
+	_name.add_theme_font_size_override("font_size", 22)
 	box.add_child(_name)
 
 	box.add_child(_spacer(6))
-	box.add_child(_button("Controles", _open_controls))
-	box.add_child(_button("Single player", _on_single))
-	box.add_child(_button("Host a game", _on_host))
+	box.add_child(_button("CONFIGURAÇÕES E CONTROLES", _open_controls))
+	box.add_child(_button("JOGAR SOZINHO", _on_single))
+	box.add_child(_button("CRIAR MUNDO / HOST", _on_host))
 
 	box.add_child(_spacer(6))
-	box.add_child(_caption("Join a friend (their address, e.g. 203.0.113.5 or 203.0.113.5:%d)" % Session.DEFAULT_PORT))
+	box.add_child(_caption("ENTRAR NO MUNDO DE UM AMIGO  •  ENDEREÇO DO HOST"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 	_addr = LineEdit.new()
 	_addr.text = Session.address if Session.port == Session.DEFAULT_PORT else "%s:%d" % [Session.address, Session.port]
 	_addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_addr.custom_minimum_size.y = 56
+	_addr.add_theme_font_size_override("font_size", 20)
 	row.add_child(_addr)
 	var join := _button("Join", _on_join)
-	join.custom_minimum_size = Vector2(110, 0)
+	join.custom_minimum_size = Vector2(130, 56)
 	row.add_child(join)
 
 	_status = Label.new()
@@ -94,7 +123,7 @@ func _ready() -> void:
 	box.add_child(_status)
 
 	box.add_child(_spacer(8))
-	box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+	box.add_child(_button("SAIR", func() -> void: get_tree().quit()))
 
 	_build_controls_panel()
 
@@ -129,7 +158,7 @@ func _caption(t: String) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_font_size_override("font_size", 18)
 	l.add_theme_color_override("font_color", Color(0.75, 0.80, 0.72))
 	return l
 
@@ -143,7 +172,25 @@ func _spacer(h: float) -> Control:
 func _button(t: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.custom_minimum_size = Vector2(0, 40)
+	b.custom_minimum_size = Vector2(0, 62)
+	b.add_theme_font_size_override("font_size", 22)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.10, 0.25, 0.25, 0.96)
+	normal.border_color = Color(0.57, 0.72, 0.54, 0.9)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(12)
+	normal.content_margin_left = 16
+	normal.content_margin_right = 16
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.17, 0.39, 0.34, 1.0)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.28, 0.38, 0.25, 1.0)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("focus", hover)
+	b.add_theme_color_override("font_color", Color(0.96, 0.94, 0.83))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.92))
 	b.pressed.connect(cb)
 	return b
 

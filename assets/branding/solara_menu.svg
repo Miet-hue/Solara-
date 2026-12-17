@@ -18,6 +18,4 @@
 <g transform="translate(1020 550)"><path d="M0 120V10l90-60 95 60v110Z" fill="#70472e"/><path d="m-18 18 108-90 112 90Z" fill="#352e2a"/><rect x="38" y="50" width="24" height="42" fill="#f5cf78"/><rect x="120" y="50" width="24" height="42" fill="#f5cf78"/></g>
 <g transform="translate(1210 590) scale(.7)"><path d="M0 120V10l90-60 95 60v110Z" fill="#70472e"/><path d="m-18 18 108-90 112 90Z" fill="#352e2a"/><rect x="38" y="50" width="24" height="42" fill="#f5cf78"/></g>
 <path d="M0 900 0 795Q180 740 380 830T760 900Z" fill="#244b39"/>
-<text x="800" y="155" text-anchor="middle" fill="#173b49" opacity=".42" font-family="sans-serif" font-weight="bold" font-size="100" letter-spacing="20">SOLARA</text>
-<text x="800" y="145" text-anchor="middle" fill="url(#title)" stroke="#24444a" stroke-width="2" paint-order="stroke" font-family="sans-serif" font-weight="bold" font-size="100" letter-spacing="20" filter="url(#glow)">SOLARA</text>
 </svg>

@@ -25,8 +25,8 @@ func _run() -> void:
 			Vector3(point.x, ground_y + 25.0, point.y),
 			Vector3(point.x, ground_y - 15.0, point.y)
 		)
-		var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
-		var valid := not hit.is_empty() and float(hit.normal.y) > 0.75
+		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
+		var valid: bool = not hit.is_empty() and float(hit.get("normal", Vector3.ZERO).y) > 0.75
 		ok = ok and valid
 		print("  %s terreno recebe raycast vertical em %s" % ["PASS" if valid else "FAIL", point])
 
@@ -55,8 +55,8 @@ func _run() -> void:
 			var query := PhysicsRayQueryParameters3D.create(
 				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0
 			)
-			var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
-			var blocked := not hit.is_empty() and hit.collider == entry.collider
+			var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
+			var blocked: bool = not hit.is_empty() and hit.get("collider") == entry.collider
 			ok = ok and blocked
 			print("  %s tronco bloqueia raycast físico" % ("PASS" if blocked else "FAIL"))
 			break

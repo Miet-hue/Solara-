@@ -83,9 +83,13 @@ func _spawn_bear(pos: Vector3, id := 0) -> void:
 
 func _on_bear_died(b: Bear) -> void:
 	_bear_respawn = BEAR_RESPAWN_TIME
+	# Capture the instance ID, not the Object itself: the corpse may be freed
+	# during scene teardown before this timer fires.
+	var corpse_id: int = b.get_instance_id()
 	get_tree().create_timer(BEAR_CORPSE_TIME).timeout.connect(func() -> void:
-		if is_instance_valid(b):
-			b.queue_free())
+		var corpse := instance_from_id(corpse_id)
+		if corpse is Bear and is_instance_valid(corpse):
+			corpse.queue_free())
 
 
 ## Everyone playing (this machine's player and remote players).

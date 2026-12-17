@@ -83,8 +83,9 @@ func _run() -> void:
 	stand(tpos + Vector3(1.9, 0, 0))
 	await wait(0.3)
 	aim_at(tpos + Vector3(0, 1.3, 0))
-	check(trees.find_target(p.camera.global_position, -p.camera.global_transform.basis.z, 2.8) == tid,
-		"crosshair finds the tree trunk")
+	var tree_view := world._view()
+	check(trees.find_target(tree_view[0], tree_view[1], 2.8) == tid,
+		"gameplay crosshair finds the tree trunk from the compensated third-person ray")
 	p.equip("rock")
 	check(p.held == "rock", "holding a rock")
 	var hits := use_until(func() -> bool: return p.inv.branch >= 3, 60)

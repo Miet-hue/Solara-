@@ -12,7 +12,7 @@ extends Node
 signal status_changed(text)
 
 const PLAYER_RATE := 0.05      # seconds between our position updates
-const WILD_RATE := 0.1         # host: seconds between wildlife snapshots
+const WILD_RATE := 0.25        # host: seconds between reliable wildlife snapshots
 const ENV_RATE := 1.0          # host: time of day / weather
 
 var world: Node3D
@@ -271,7 +271,7 @@ func _rpc_pstate(pos: Vector3, yaw: float, pitch: float, flags: int, noise: floa
 		av.apply_state(pos, yaw, pitch, flags, noise, scent, held)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_wild(animals: PackedFloat32Array, bear: PackedFloat32Array, fish: PackedFloat32Array) -> void:
 	world.wildlife.apply_snapshot(animals, bear, fish, my_id())
 

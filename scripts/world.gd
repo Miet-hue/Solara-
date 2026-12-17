@@ -745,8 +745,13 @@ func _set_build(on: bool) -> void:
 
 
 func _view() -> Array:
+	# Keep the camera's crosshair direction, but originate gameplay rays at
+	# the character's head. The third-person spring arm is 5.2 m behind the
+	# player; using its position makes short interaction ranges unreachable.
 	var cam := player.camera
-	return [cam.global_position, -cam.global_transform.basis.z]
+	var origin := player.head.global_position
+	var aim_point := cam.global_position - cam.global_transform.basis.z * 100.0
+	return [origin, (aim_point - origin).normalized()]
 
 
 # --- tools, crafting & interaction --------------------------------------------

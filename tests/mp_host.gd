@@ -84,6 +84,11 @@ func _run() -> void:
 	await wait(2.5)
 	var bear: Bear = world.wildlife.bear
 	bear._ignore_player_t = 0.0
+	if not is_instance_valid(av):
+		check(false, "client stayed connected through the shared-world actions")
+		print("\n[host] FAILURES (%d failed)" % fails)
+		quit(1)
+		return
 	var ap := av.global_position
 	var bp := ap + Vector3(5, 0, 0)
 	bear.global_position = Vector3(bp.x, world.terrain.sample_height(bp.x, bp.z), bp.z)

@@ -41,15 +41,13 @@ func wait_for(cond: Callable, timeout: float) -> bool:
 
 
 func aim_at(point: Vector3) -> void:
-	# Tests must aim from the real third-person camera, not from the player's
-	# head. The spring arm offsets the camera behind the character.
-	var body_to_target := point - p.global_position
-	p.rotation.y = atan2(-body_to_target.x, -body_to_target.z)
-	p.pitch = 0.0
-	p.head.rotation.x = 0.0
-	p.camera.force_update_transform()
-	p.camera.look_at(point, Vector3.UP)
-	p.camera.force_update_transform()
+	# Drive the same yaw/pitch controls used by the real third-person camera.
+	# World._view() then compensates for the spring-arm parallax.
+	var delta := point - p.head.global_position
+	var flat := Vector2(delta.x, delta.z).length()
+	p.rotation.y = atan2(-delta.x, -delta.z)
+	p.pitch = atan2(delta.y, maxf(flat, 0.001))
+	p.head.rotation.x = p.pitch
 
 
 func put(at: Vector3) -> void:

@@ -64,6 +64,9 @@ func _run() -> void:
 	wl = world.wildlife
 	ter = world.terrain
 	var bear: Bear = wl.bear
+	# The starter kit now equips the axe; fishing tests must explicitly equip the rod.
+	p.equip("rod")
+	check(p.held == "rod", "fishing test equips the rod")
 	print("start: player %s  bear %s  dist %.0f m" % [p.global_position, bear.global_position,
 		p.global_position.distance_to(bear.global_position)])
 	check(p.global_position.distance_to(bear.global_position) > 100.0, "player spawns well away from the bear")

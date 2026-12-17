@@ -88,17 +88,22 @@ func _run() -> void:
 		rest_pos + Vector3.UP * 10.0, rest_pos + Vector3.DOWN * 20.0, 1
 	)
 	ground_query.hit_back_faces = true
-	# The player's own capsule shares layer 1; it must not count as "ground".
-	ground_query.exclude = [player.get_rid()]
+	# The player capsule and the combined tree-collider body both use physics
+	# layer 1. Exclude both: otherwise a nearby trunk can be mistaken for the
+	# ground and produce a large negative height delta while the player is
+	# correctly standing on the terrain.
+	var tree_body: StaticBody3D = trees.get_parent().get_node("TreeColliders")
+	ground_query.exclude = [player.get_rid(), tree_body.get_rid()]
 	var ground_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ground_query)
 	var feet_y := player.global_position.y
 	print("  INFO  player rest=%s (dropped at %s), floor=%s" % [
 		str(rest_pos), str(fall_point), str(player.is_on_floor())])
 	var physical_ground_y := float(ground_hit.get("position", Vector3(0.0, -9999.0, 0.0)).y)
-	var landed_on_surface := grounded and not ground_hit.is_empty() and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
+	var hit_is_terrain := not ground_hit.is_empty() and ground_hit.get("collider") == terrain
+	var landed_on_surface := grounded and hit_is_terrain and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
 	ok = ok and landed_on_surface
-	print("  %s jogador pousa sobre o collider físico do terreno (floor=%s, delta=%.3f)" % [
-		"PASS" if landed_on_surface else "FAIL", str(grounded), feet_y - physical_ground_y
+	print("  %s jogador pousa sobre o collider físico do terreno (floor=%s, collider_terrain=%s, delta=%.3f)" % [
+		"PASS" if landed_on_surface else "FAIL", str(grounded), str(hit_is_terrain), feet_y - physical_ground_y
 	])
 
 	world.queue_free()

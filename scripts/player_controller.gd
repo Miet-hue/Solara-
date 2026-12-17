@@ -365,8 +365,10 @@ func respawn_at(pos: Vector3) -> void:
 	for k in inv:
 		inv[k] = 0
 	tools.clear()
-	held = "rod"
-	hand.show_item("")
+	tools["axe"] = int(Items.TOOLS["axe"].uses)
+	tools["pickaxe"] = int(Items.TOOLS["pickaxe"].uses)
+	held = "axe"
+	hand.show_item("axe")
 	death_cause = ""
 	_death_t = 0.0
 	pitch = 0.0

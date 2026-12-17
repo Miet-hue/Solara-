@@ -18,6 +18,7 @@ TESTS = [
     ("build", "tests/build_test.gd", 360),
     ("loot", "tests/loot_test.gd", 360),
     ("backpack", "tests/backpack_test.gd", 120),
+    ("mining", "tests/mining_test.gd", 180),
     ("survival", "tests/survival_test.gd", 420),
 ]
 

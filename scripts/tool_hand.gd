@@ -38,6 +38,12 @@ func _ready() -> void:
 	_part(axe, _boxm(Vector3(0.05, 0.11, 0.2)), stone, Vector3(0, 0.44, -0.07))
 	_part(axe, _boxm(Vector3(0.06, 0.05, 0.06)), lashing, Vector3(0, 0.44, 0))
 
+	var pickaxe := _item("pickaxe")
+	_part(pickaxe, _cyl(0.016, 0.02, 0.58), wood, Vector3(0, 0.16, 0))
+	_part(pickaxe, _boxm(Vector3(0.30, 0.055, 0.075)), steel, Vector3(0, 0.43, -0.015))
+	_part(pickaxe, _boxm(Vector3(0.09, 0.10, 0.085)), steel, Vector3(-0.105, 0.43, -0.015))
+	_part(pickaxe, _boxm(Vector3(0.09, 0.10, 0.085)), steel, Vector3(0.105, 0.43, -0.015))
+
 	var hatchet := _item("hatchet")
 	_part(hatchet, _cyl(0.016, 0.02, 0.5), wood, Vector3(0, 0.14, 0))
 	_part(hatchet, _boxm(Vector3(0.025, 0.1, 0.17)), steel, Vector3(0, 0.36, -0.07))

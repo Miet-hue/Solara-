@@ -38,6 +38,7 @@ const SMELLY := ["raw_trout", "cooked_trout", "raw_pike", "cooked_pike", "raw_me
 ## (0 = can't chop). `uses` is the durability of a fresh one.
 const TOOLS := {
 	"axe": {"label": "stone axe", "damage": 14.0, "wood": 25.0, "reach": 2.8, "cooldown": 0.6, "uses": 60},
+	"pickaxe": {"label": "stone pickaxe", "damage": 8.0, "wood": 0.0, "mining": 1.0, "reach": 2.8, "cooldown": 0.72, "uses": 90},
 	"hatchet": {"label": "steel hatchet", "damage": 26.0, "wood": 45.0, "reach": 2.8, "cooldown": 0.55, "uses": 160},
 	"knife": {"label": "hunting knife", "damage": 18.0, "wood": 0.0, "reach": 2.3, "cooldown": 0.38, "uses": 120},
 	"spear": {"label": "wooden spear", "damage": 24.0, "wood": 0.0, "reach": 3.4, "cooldown": 0.7, "uses": 40},
@@ -45,7 +46,7 @@ const TOOLS := {
 }
 
 ## Order tools appear on the hotbar.
-const HOTBAR_ORDER := ["axe", "hatchet", "knife", "spear", "bow"]
+const HOTBAR_ORDER := ["axe", "pickaxe", "hatchet", "knife", "spear", "bow"]
 
 ## Loot tables: [item, min, max, weight]. Tools are given with full uses.
 const LOOT_COMMON := [

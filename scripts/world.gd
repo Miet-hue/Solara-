@@ -103,6 +103,10 @@ func _ready() -> void:
 	player.audio = audio
 	player.terrain = terrain
 	player.setup_rod(wildlife)
+	# Starter kit: own both gathering tools and begin with the axe equipped.
+	player.tools["axe"] = int(Items.TOOLS["axe"].uses)
+	player.tools["pickaxe"] = int(Items.TOOLS["pickaxe"].uses)
+	player.equip("axe")
 	trees.audio = audio
 
 	rocks = LooseRocks.new()
@@ -916,6 +920,14 @@ func _use_tool() -> void:
 		_hit(victim2, float(stats.damage))
 		_wear()
 		return
+	if held == "pickaxe":
+		var rock_id := rocks.find_target(v[0], v[1], float(stats.reach))
+		if rock_id >= 0:
+			if net.is_client():
+				audio.chop_at(rocks.positions[rock_id] + Vector3.UP * 0.25)
+			_act("mine_rock", [rock_id])
+			_wear()
+		return
 	if float(stats.wood) > 0.0:
 		var tid := trees.find_target(v[0], v[1], USE_REACH)
 		if tid >= 0:
@@ -962,6 +974,17 @@ func _do(peer: int, action: String, args: Array) -> void:
 			rocks.take(i)
 			net.broadcast("rock_taken", [i])
 			_give(peer, "rock", 1, "Picked up a rock")
+		"mine_rock":
+			var rock_id: int = int(args[0])
+			if rock_id < 0 or rock_id >= rocks.taken.size() or rocks.taken[rock_id] == 1:
+				return
+			var miner_pos := net.position_of(peer)
+			if miner_pos == Vector3.INF or miner_pos.distance_to(rocks.positions[rock_id]) > 4.2:
+				return
+			rocks.take(rock_id)
+			net.broadcast("rock_taken", [rock_id])
+			var mined := _rng.randi_range(2, 3)
+			_give(peer, "rock", mined, "Stone mined  (+%d)" % mined)
 		"tree_rock":
 			var id: int = args[0]
 			if not trees.trees[id].alive:
@@ -1215,7 +1238,7 @@ func _prompt() -> String:
 
 	var v := _view()
 	if rocks.find_target(v[0], v[1], USE_REACH) >= 0:
-		return "E   pick up rock"
+		return "LMB   mine stone" if player.held == "pickaxe" else "E   pick up rock"
 	var s := _structure_target()
 	if s != null:
 		var label: String = BuildSystem.PIECES[s.kind].label

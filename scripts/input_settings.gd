@@ -30,7 +30,9 @@ static func ensure_actions() -> void:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 		InputMap.action_erase_events(action)
-		var binding: Variant = config.get_value("bindings", action, null) if has_config else null
+		var binding: Variant = null
+		if has_config and config.has_section_key("bindings", action):
+			binding = config.get_value("bindings", action)
 		if binding is Dictionary and binding.get("type", "") == "mouse":
 			var mouse := InputEventMouseButton.new()
 			mouse.button_index = int(binding.get("code", MOUSE_BUTTON_LEFT))
@@ -118,9 +120,10 @@ static func _signature(event: InputEvent) -> String:
 static func reset_defaults() -> void:
 	_initialized = false
 	for action in ACTIONS:
-		if InputMap.has_action(action):
-			InputMap.action_erase_events(action)
-			_add_default(action)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		InputMap.action_erase_events(action)
+		_add_default(action)
 	var absolute_path := ProjectSettings.globalize_path(SETTINGS_PATH)
 	if FileAccess.file_exists(absolute_path):
 		DirAccess.remove_absolute(absolute_path)

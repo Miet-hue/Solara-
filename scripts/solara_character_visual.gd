@@ -22,6 +22,12 @@ var _leg_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
 var _time := 0.0
+var _idle_t := 0.0
+var _idle_weight := 0.0
+const RIG_SCALE := 0.9
+const IDLE_BREATH_RATE := 1.9
+const IDLE_SWAY_RATE := 0.8
+const IDLE_HEAD_RATE := 0.55
 var _speed := 0.0
 var _grounded := true
 var _crouching := false
@@ -110,7 +116,7 @@ func _build() -> void:
 
 	_rig = Node3D.new()
 	_rig.name = "ArticulatedCharacterRig"
-	_rig.scale = Vector3.ONE * 0.9
+	_rig.scale = Vector3.ONE * RIG_SCALE
 	add_child(_rig)
 
 	# Torso, shoulders and pelvis: visual-only meshes, independent of collision.
@@ -291,6 +297,28 @@ func _process(delta: float) -> void:
 		arm_l_target = -0.18 * strike
 
 	var blend := clampf(delta * 13.0, 0.0, 1.0)
+
+	# Idle ("parado"): slow breathing, a gentle weight shift and a small head
+	# sway. Fades in only when standing still on the ground with no action, so
+	# it never fights walking, crouching, swimming or tool animations.
+	_idle_t += delta
+	var idle_target := 1.0 if (
+		_grounded and not _swimming and not _crouching and not _dead
+		and _action == "" and _speed < 0.05
+	) else 0.0
+	_idle_weight = lerpf(_idle_weight, idle_target, clampf(delta * 4.0, 0.0, 1.0))
+	var breath := sin(_idle_t * IDLE_BREATH_RATE)
+	var sway := sin(_idle_t * IDLE_SWAY_RATE)
+	arm_l_target += (breath * 0.045 + sway * 0.02) * _idle_weight
+	arm_r_target += (breath * 0.045 - sway * 0.02) * _idle_weight
+	elbow_l_target += (0.10 + breath * 0.03) * _idle_weight
+	elbow_r_target += (0.10 + breath * 0.03) * _idle_weight
+	leg_l_target += sway * 0.02 * _idle_weight
+	leg_r_target -= sway * 0.02 * _idle_weight
+	var idle_roll := sway * 0.014 * _idle_weight
+	_rig.scale = Vector3(RIG_SCALE, RIG_SCALE * (1.0 + breath * 0.009 * _idle_weight), RIG_SCALE)
+	_head.rotation.y = lerpf(_head.rotation.y, sin(_idle_t * IDLE_HEAD_RATE) * 0.07 * _idle_weight, blend)
+
 	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg_l_target, blend)
 	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, leg_r_target, blend)
 	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l_target, blend)
@@ -305,7 +333,7 @@ func _process(delta: float) -> void:
 	_rig.rotation.y = lerpf(_rig.rotation.y, action_body_twist, blend)
 	_rig.position.x = lerpf(_rig.position.x, action_shift, blend)
 	_head.rotation.x = lerpf(_head.rotation.x, -0.10 if _crouching else 0.0, blend)
-	_rig.rotation.z = lerpf(_rig.rotation.z, (1.25 if _dead else 0.0) + action_body_roll, blend)
+	_rig.rotation.z = lerpf(_rig.rotation.z, (1.25 if _dead else 0.0) + action_body_roll + idle_roll, blend)
 
 
 func _mat(color: Color) -> StandardMaterial3D:

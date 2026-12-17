@@ -86,7 +86,7 @@ func _panel_style() -> StyleBoxFlat:
 
 
 func _process(delta: float) -> void:
-	if not _panel.visible:
+	if not is_instance_valid(_panel) or not _panel.visible:
 		return
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:

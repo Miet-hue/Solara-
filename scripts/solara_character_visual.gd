@@ -21,6 +21,16 @@ var _leg_l: Node3D
 var _leg_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
+## Meshes and materials are shared by every character instance (local player
+## plus up to three remote players), which keeps memory and draw state small on
+## Android. Nothing mutates them after creation.
+static var _mat_cache := {}
+static var _mesh_cache := {}
+## Lifts the rig so the boot soles rest exactly on the ground plane.
+const FOOT_LIFT := 0.099
+var _leather: StandardMaterial3D
+var _metal: StandardMaterial3D
+var _sole: StandardMaterial3D
 var _time := 0.0
 var _idle_t := 0.0
 var _idle_weight := 0.0
@@ -113,6 +123,9 @@ func _build() -> void:
 	_hair = _mat(Color(0.075, 0.045, 0.03) if not is_isis else Color(0.16, 0.075, 0.035))
 	_accent = _mat(Color(0.86, 0.59, 0.20) if not is_isis else Color(0.90, 0.68, 0.32))
 	_dark = _mat(Color(0.10, 0.065, 0.05))
+	_leather = _mat(Color(0.30, 0.19, 0.11) if not is_isis else Color(0.36, 0.22, 0.13))
+	_metal = _mat(Color(0.62, 0.60, 0.55))
+	_sole = _mat(Color(0.055, 0.045, 0.04))
 
 	_rig = Node3D.new()
 	_rig.name = "ArticulatedCharacterRig"
@@ -125,6 +138,16 @@ func _build() -> void:
 	_ellipsoid(_rig, Vector3(0.285, 0.105, 0.18), _shirt, Vector3(0, 1.39, 0))
 	_ellipsoid(_rig, Vector3(0.105, 0.13, 0.105), _skin, Vector3(0, 1.52, 0))
 	_ellipsoid(_rig, Vector3(0.265, 0.045, 0.17), _accent, Vector3(0, 0.83, -0.006))
+	# Detail: shirt hem, collar, belt buckle, crossbody strap and a hip pouch.
+	# Levy wears the strap over the left shoulder, Isis over the right.
+	_ellipsoid(_rig, Vector3(0.275, 0.05, 0.175), _shirt, Vector3(0, 0.76, 0))
+	_ellipsoid(_rig, Vector3(0.15, 0.04, 0.125), _accent, Vector3(0, 1.455, -0.012))
+	_box(_rig, Vector3(0.075, 0.055, 0.02), _metal, Vector3(0, 0.83, -0.172))
+	var strap_tilt := 0.5 if not is_isis else -0.5
+	_ellipsoid(_rig, Vector3(0.028, 0.34, 0.022), _dark, Vector3(0, 1.07, -0.163), Vector3(0, 0, strap_tilt))
+	var pouch_x := -0.23 if not is_isis else 0.23
+	_box(_rig, Vector3(0.12, 0.13, 0.085), _leather, Vector3(pouch_x, 0.73, 0.13))
+	_box(_rig, Vector3(0.125, 0.045, 0.09), _dark, Vector3(pouch_x, 0.785, 0.13))
 
 	_head = Node3D.new()
 	_head.name = "NeckHeadJoint"
@@ -152,8 +175,15 @@ func _build() -> void:
 		_ellipsoid(_head, Vector3(0.105, 0.29, 0.13), _hair, Vector3(-0.255, -0.12, 0.055), Vector3(0, 0, -0.08))
 		_ellipsoid(_head, Vector3(0.105, 0.29, 0.13), _hair, Vector3(0.255, -0.12, 0.055), Vector3(0, 0, 0.08))
 		_ellipsoid(_head, Vector3(0.19, 0.075, 0.11), _accent, Vector3(0, 0.28, -0.22))
+		# Ponytail with a tie, so Isis reads clearly from behind as well.
+		_ellipsoid(_head, Vector3(0.10, 0.30, 0.10), _hair, Vector3(0, -0.02, 0.30), Vector3(-0.22, 0, 0))
+		_ellipsoid(_head, Vector3(0.075, 0.04, 0.075), _accent, Vector3(0, 0.15, 0.285))
 	else:
 		_ellipsoid(_head, Vector3(0.32, 0.17, 0.29), _hair, Vector3(0, 0.265, 0.025))
+		# Sideburns and a fuller back of the head for Levy.
+		for side in [-1.0, 1.0]:
+			_ellipsoid(_head, Vector3(0.04, 0.10, 0.06), _hair, Vector3(side * 0.29, 0.10, -0.06))
+		_ellipsoid(_head, Vector3(0.28, 0.20, 0.12), _hair, Vector3(0, 0.12, 0.215))
 		for i in range(5):
 			var x := (float(i) - 2.0) * 0.105
 			_ellipsoid(_head, Vector3(0.09, 0.105, 0.105), _hair, Vector3(x, 0.20, -0.205))
@@ -176,8 +206,12 @@ func _make_arm(side: float) -> Node3D:
 	elbow.position = Vector3(0, -0.47, 0)
 	shoulder.add_child(elbow)
 	_part(elbow, _capsule(0.085, 0.39), _skin, Vector3(0, -0.205, 0))
-	_ellipsoid(elbow, Vector3(0.085, 0.105, 0.075), _skin, Vector3(0, -0.41, 0))
 	_ellipsoid(elbow, Vector3(0.075, 0.095, 0.06), _accent, Vector3(0, -0.06, 0))
+	# Wrist cuff, palm, fingers and thumb. The tool mount sits at the palm.
+	_ellipsoid(elbow, Vector3(0.092, 0.03, 0.09), _accent, Vector3(0, -0.385, 0))
+	_ellipsoid(elbow, Vector3(0.078, 0.085, 0.05), _skin, Vector3(0, -0.44, 0))
+	_ellipsoid(elbow, Vector3(0.072, 0.075, 0.042), _skin, Vector3(0, -0.515, -0.012), Vector3(-0.18, 0, 0))
+	_ellipsoid(elbow, Vector3(0.028, 0.06, 0.03), _skin, Vector3(-side * 0.07, -0.47, -0.03), Vector3(0, 0, -side * 0.45))
 	if side < 0.0:
 		_elbow_l = elbow
 	else:
@@ -195,9 +229,15 @@ func _make_leg(side: float) -> Node3D:
 	knee.name = "KneeJoint"
 	knee.position = Vector3(0, -0.43, 0)
 	hip.add_child(knee)
-	_part(knee, _capsule(0.105, 0.40), _pants, Vector3(0, -0.205, 0))
-	_ellipsoid(knee, Vector3(0.115, 0.075, 0.19), _skin, Vector3(0, -0.25, -0.075))
-	_ellipsoid(knee, Vector3(0.12, 0.07, 0.22), _dark, Vector3(0, -0.26, -0.075))
+	# Shin stops inside the boot so nothing hangs below the sole.
+	_part(knee, _capsule(0.105, 0.30), _pants, Vector3(0, -0.16, 0))
+	# Lace-up boot: shaft, rolled cuff, laces, toe cap, welt and flat sole.
+	_part(knee, _capsule(0.118, 0.25), _leather, Vector3(0, -0.205, 0))
+	_ellipsoid(knee, Vector3(0.125, 0.03, 0.125), _dark, Vector3(0, -0.095, 0))
+	_box(knee, Vector3(0.05, 0.14, 0.02), _accent, Vector3(0, -0.2, -0.108))
+	_ellipsoid(knee, Vector3(0.105, 0.065, 0.12), _leather, Vector3(0, -0.265, -0.15))
+	_box(knee, Vector3(0.17, 0.035, 0.34), _dark, Vector3(0, -0.285, -0.065))
+	_box(knee, Vector3(0.165, 0.04, 0.33), _sole, Vector3(0, -0.31, -0.065))
 	if side < 0.0:
 		_knee_l = knee
 	else:
@@ -328,7 +368,7 @@ func _process(delta: float) -> void:
 	_knee_l.rotation.x = lerpf(_knee_l.rotation.x, knee_l_target, blend)
 	_knee_r.rotation.x = lerpf(_knee_r.rotation.x, knee_r_target, blend)
 	var bob := absf(sin(_time * 2.0)) * 0.035 * _speed if _grounded and not _crouching else 0.0
-	_rig.position.y = lerpf(_rig.position.y, crouch_y + bob, blend)
+	_rig.position.y = lerpf(_rig.position.y, FOOT_LIFT + crouch_y + bob, blend)
 	_rig.rotation.x = lerpf(_rig.rotation.x, body_lean + action_body_lean, blend)
 	_rig.rotation.y = lerpf(_rig.rotation.y, action_body_twist, blend)
 	_rig.position.x = lerpf(_rig.position.x, action_shift, blend)
@@ -337,35 +377,55 @@ func _process(delta: float) -> void:
 
 
 func _mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_rgba32()
+	if _mat_cache.has(key):
+		return _mat_cache[key]
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.84
+	_mat_cache[key] = material
 	return material
 
 
 func _ellipsoid(parent: Node3D, radii: Vector3, material: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 12
-	mesh.rings = 8
+	if not _mesh_cache.has("ellipsoid"):
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.5
+		mesh.height = 1.0
+		mesh.radial_segments = 12
+		mesh.rings = 8
+		_mesh_cache["ellipsoid"] = mesh
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = _mesh_cache["ellipsoid"]
 	node.scale = radii * 2.0
 	node.material_override = material
 	node.position = pos
 	node.rotation = rot
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if radii.length() < 0.07 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(node)
 	return node
 
 
 func _capsule(radius: float, height: float) -> CapsuleMesh:
+	var key := "cap_%.3f_%.3f" % [radius, height]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
 	mesh.radial_segments = 10
 	mesh.rings = 6
+	_mesh_cache[key] = mesh
 	return mesh
+
+
+func _box(parent: Node3D, size: Vector3, material: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var key := "box_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
+	if not _mesh_cache.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_mesh_cache[key] = mesh
+	return _part(parent, _mesh_cache[key], material, pos, rot)
 
 
 func _part(parent: Node3D, mesh: Mesh, material: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:

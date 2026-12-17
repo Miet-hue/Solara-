@@ -53,5 +53,43 @@ func _initialize() -> void:
 		assert(who._idle_weight < 0.1)
 		who.queue_free()
 	print("  PASS  idle breathing and sway for Levy and Isis (fades out when moving or crouching)")
+	# Model quality, Android budget and skeleton compatibility.
+	var joint_sets := {}
+	for id in ["levy", "isis"]:
+		var who := SolaraCharacterVisual.new()
+		who.character_id = id
+		root.add_child(who)
+		await process_frame
+		who.set_motion(0.0, true, false, false)
+		for i in 90:
+			who._process(1.0 / 60.0)
+
+		var meshes := who.find_children("*", "MeshInstance3D", true, false)
+		var tri_cache := {}
+		var triangles := 0
+		var min_y := 99.0
+		for node in meshes:
+			var mi := node as MeshInstance3D
+			if not tri_cache.has(mi.mesh):
+				tri_cache[mi.mesh] = int(mi.mesh.get_faces().size() / 3.0)
+			triangles += int(tri_cache[mi.mesh])
+			min_y = minf(min_y, (mi.global_transform * mi.get_aabb()).position.y)
+		print("  INFO  %s: %d meshes, %d triangles, %d unique meshes, lowest point y=%.3f" % [
+			id, meshes.size(), triangles, tri_cache.size(), min_y])
+		assert(meshes.size() <= 150)
+		assert(triangles <= 30000)
+		assert(absf(min_y) <= 0.04)
+
+		var joints := []
+		for node in who.find_children("*", "Node3D", true, false):
+			if not (node is MeshInstance3D):
+				joints.append(str(who._rig.get_path_to(node)))
+		joints.sort()
+		joint_sets[id] = joints
+		assert(who.get_tool_mount() != null)
+		who.queue_free()
+	assert(joint_sets["levy"] == joint_sets["isis"])
+	print("  PASS  Levy and Isis share the same skeleton, stay within the Android mesh budget and stand on the ground")
+
 	visual.queue_free()
 	quit(0)

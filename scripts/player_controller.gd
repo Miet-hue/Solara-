@@ -193,10 +193,13 @@ func _apply_camera_mode() -> void:
 		return
 	var first_person := camera_mode == CAMERA_FIRST
 	var second_person := camera_mode == CAMERA_SECOND
-	character_visual.visible = not first_person
+	if is_instance_valid(character_visual):
+		character_visual.set_first_person_hidden(first_person)
 	spring_arm.spring_length = 0.06 if first_person else (4.4 if second_person else 5.2)
 	spring_arm.rotation.y = PI if second_person else 0.0
-	camera.position = Vector3.ZERO
+	# Keep the first-person eye point clear of the head mesh and let the
+	# dedicated hand rig occupy the lower view; the local body is hidden below.
+	camera.position = Vector3(0.0, 0.0, -0.06) if first_person else Vector3.ZERO
 	camera.fov = 78.0 if first_person else 72.0
 	if is_instance_valid(hand):
 		hand.visible = first_person

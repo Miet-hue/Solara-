@@ -52,6 +52,18 @@ func configure(id: String) -> void:
 		_build()
 
 
+
+## Hide every part of the local body in first person. Keeping this explicit
+## avoids legs/torso leaking into the view when the camera pitches downward.
+## The first-person arms and held item live under PlayerCamera, not this rig.
+func set_first_person_hidden(hidden: bool) -> void:
+	visible = not hidden
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if is_instance_valid(mesh):
+			mesh.visible = not hidden
+
+
 func set_look_pitch(value: float) -> void:
 	if is_instance_valid(_head):
 		_head.rotation.x = clampf(value, -0.65, 0.65)

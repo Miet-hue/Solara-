@@ -180,6 +180,11 @@ func _remove_peer(id: int) -> void:
 	var info: Dictionary = peers[id]
 	peers.erase(id)
 	if is_instance_valid(info.avatar):
+		if is_instance_valid(world.wildlife.bear) and world.wildlife.bear.target == info.avatar:
+			world.wildlife.bear.target = null
+			world.wildlife.bear.state = Bear.State.PATROL
+			world.wildlife.bear._attack_t = -1.0
+		info.avatar.remove_from_group("players")
 		info.avatar.queue_free()
 	world.hud.toast("%s left the game" % info.name)
 
@@ -310,11 +315,17 @@ func send_msg(peer: int, text: String) -> void:
 
 
 func send_hurt(peer: int, amount: float, from: Vector3) -> void:
+	if not is_host() or multiplayer.multiplayer_peer == null:
+		return
+	if peer <= 1 or not multiplayer.get_peers().has(peer):
+		return
 	_rpc_hurt.rpc_id(peer, amount, from)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_hurt(amount: float, from: Vector3) -> void:
+	if world == null or not is_instance_valid(world.player) or world.player.is_queued_for_deletion():
+		return
 	world.player.take_damage(amount, from)
 
 

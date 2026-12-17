@@ -379,7 +379,8 @@ func _wall_toward_player(delta: float) -> bool:
 
 
 static func _alive(n: Node3D) -> bool:
-	return n != null and is_instance_valid(n) and n.call("is_alive")
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion() \
+		and n.has_method("is_alive") and bool(n.call("is_alive"))
 
 
 func _hunting_player() -> bool:
@@ -479,6 +480,9 @@ func _land_hit() -> void:
 			manager.build.damage(wall, WALL_DAMAGE)
 		return
 	if not _alive(target):
+		target = null
+		state = State.PATROL
+		_attack_t = -1.0
 		return
 	if global_position.distance_to(target.global_position) > ATTACK_RANGE * 1.9:
 		return

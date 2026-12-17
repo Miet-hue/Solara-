@@ -56,7 +56,7 @@ func _run() -> void:
 				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0
 			)
 			var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
-			var blocked: bool = not hit.is_empty() and hit.get("collider") == entry.collider
+			var blocked: bool = not hit.is_empty() and hit.get("collider") == trees.get_parent().get_node("TreeColliders")
 			ok = ok and blocked
 			print("  %s tronco bloqueia raycast físico" % ("PASS" if blocked else "FAIL"))
 			break

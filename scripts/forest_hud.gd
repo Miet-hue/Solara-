@@ -88,7 +88,7 @@ const SURVIVAL_HELP := """FOREST WORLD - SURVIVAL
   for branches, craft an axe, fell trees for
   logs, saw logs into planks and build.
   Walls keep the bear out; a roof, lean-to or
-  campfire keeps you warm when it rains.
+  campfire is a safe place to rest.
   Search abandoned cabins for supplies and
   weapons. Cook meat and fish on a fire -
   raw food can make you sick."""
@@ -898,8 +898,6 @@ func set_vitals(p: PlayerController) -> void:
 		status.append("food poisoning")
 	if p.swimming and p.stamina <= 0.0:
 		status.append("DROWNING")
-	if p.fire_heat > 0.0:
-		status.append("by the fire")
 	elif p.sheltered:
 		status.append("sheltered")
 	status_label.text = "  ".join(status)

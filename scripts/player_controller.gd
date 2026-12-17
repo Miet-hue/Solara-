@@ -82,7 +82,7 @@ var inv := {
 	"rock": 0, "branch": 0, "log": 0, "plank": 0,
 	"raw_trout": 0, "cooked_trout": 0, "raw_pike": 0, "cooked_pike": 0,
 	"raw_meat": 0, "cooked_meat": 0, "canned_food": 0,
-	"bandage": 0, "bottle": 0, "arrow": 0,
+	"bandage": 0, "arrow": 0,
 }
 ## Tools and weapons owned, name -> remaining uses.
 var tools := {}
@@ -90,11 +90,8 @@ var held := "rod"               # "rod", "rock", or a key of `tools`
 var fish_caught := 0
 var death_cause := ""
 
-# Set by the world every frame - what the surroundings are doing to you.
-var env_rain := 0.0
-var env_night := 0.0
+# Used by the audio mix to soften rain while sheltered.
 var sheltered := false
-var fire_heat := 0.0
 
 var audio: AudioDirector
 var terrain: ForestTerrain
@@ -303,7 +300,7 @@ func eat() -> String:
 	var food: Dictionary = Items.FOOD[kind]
 	hunger = minf(hunger + float(food.hunger), MAX_HUNGER)
 	health = minf(health + float(food.health), MAX_HEALTH)
-		var got_sick := randf() < float(food.sick)
+	var got_sick := randf() < float(food.sick)
 	if got_sick:
 		sick = SICK_TIME
 	ate.emit(kind, got_sick)

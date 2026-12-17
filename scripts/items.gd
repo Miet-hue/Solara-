@@ -11,7 +11,7 @@ const LABELS := {
 	"raw_pike": "raw pike", "cooked_pike": "cooked pike",
 	"raw_meat": "raw meat", "cooked_meat": "cooked meat",
 	"canned_food": "canned food", "bandage": "bandage",
-	"bottle": "water bottle", "arrow": "arrow",
+	"arrow": "arrow",
 }
 
 ## Food: hunger restored, health restored, and (raw only) the chance of
@@ -53,7 +53,6 @@ const LOOT_COMMON := [
 	["canned_food", 1, 2, 10.0],
 	["bandage", 1, 2, 8.0],
 	["plank", 2, 5, 8.0],
-	["bottle", 1, 1, 5.0],
 	["arrow", 3, 8, 5.0],
 	["rock", 2, 4, 3.0],
 ]

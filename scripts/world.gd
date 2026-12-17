@@ -1256,7 +1256,7 @@ func _try_sleep(bed: Structure) -> void:
 	if net.is_online() and net.player_count() > 1:
 		# The night can't be skipped for everyone; a rest still helps.
 		player.health = minf(player.health + 15.0, PlayerController.MAX_HEALTH)
-				player.bleeding = 0.0
+		player.bleeding = 0.0
 		hud.fade_sleep()
 		hud.toast("You rest a while. (Others are still awake, so the night goes on.)")
 		return
@@ -1264,8 +1264,8 @@ func _try_sleep(bed: Structure) -> void:
 		day += 1
 	tod_hours = SLEEP_WAKE_HOUR
 	player.hunger = maxf(player.hunger - 20.0, 5.0)
-		player.health = minf(player.health + 35.0, PlayerController.MAX_HEALTH)
-		player.bleeding = 0.0
+	player.health = minf(player.health + 35.0, PlayerController.MAX_HEALTH)
+	player.bleeding = 0.0
 	hud.fade_sleep()
 	_update_sun()
 	hud.toast("You slept until morning  (day %d)" % day)
@@ -1400,10 +1400,8 @@ func _process(delta: float) -> void:
 
 	# What the surroundings are doing to the player.
 	var pp := player.global_position
-	player.env_rain = weather.intensity
-	player.env_night = night_factor
 	player.sheltered = build.is_sheltered(pp)
-		audio.rain_level = weather.intensity
+	audio.rain_level = weather.intensity
 	audio.sheltered = player.sheltered
 
 	if build.active:

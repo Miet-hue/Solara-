@@ -14,7 +14,6 @@ const ACTIONS := {
 	"fly_up": {"label": "Subir em voo", "key": KEY_SPACE},
 	"fly_down": {"label": "Descer em voo", "key": KEY_CTRL},
 	"eat": {"label": "Comer", "key": KEY_Q},
-	"drink": {"label": "Beber", "key": KEY_X},
 	"bandage": {"label": "Usar bandagem", "key": KEY_Z},
 	"hotbar_1": {"label": "Atalho da hotbar 1", "key": KEY_1},
 	"hotbar_2": {"label": "Atalho da hotbar 2", "key": KEY_2},

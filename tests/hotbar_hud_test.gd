@@ -12,7 +12,7 @@ func _initialize() -> void:
 	_check(hud.hotbar_slots.size() == 5, "five interactive hotbar slots are created")
 	_check(hud.hotbar_slot_icons.size() == 5, "each hotbar slot has a dedicated item icon")
 	_check(hud.combat_vitals_panel.position.x >= 0.0, "health and stamina HUD is anchored at the top-left beside F3")
-	_check(hud.combat_vitals_panel.get_node_or_null("VBoxContainer") != null, "top-left vitals container is created")
+	_check(hud._bars.has("health") and hud._bars.has("stamina"), "top-left health and energy bars are registered")
 	_check(hud.has_signal("mobile_move_changed"), "mobile virtual joystick publishes movement")
 	_check(hud.has_signal("mobile_look_delta"), "mobile camera drag publishes look input")
 	_check(hud.has_signal("mobile_action_requested"), "single contextual action button is available")

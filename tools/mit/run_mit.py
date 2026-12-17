@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CAPETA: deterministic headless QA runner for SOLARA's Godot test suites."""
+"""MIT: deterministic headless QA runner for SOLARA's Godot test suites."""
 from __future__ import annotations
 import argparse
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = [
-    ("capeta_auditor", "tests/capeta_auditor_test.gd", 90),
+    ("mit_auditor", "tests/mit_auditor_test.gd", 90),
     ("input_settings", "tests/input_settings_test.gd", 120),
     ("character_animation", "tests/character_animation_test.gd", 60),
     ("tool_models", "tests/tool_models_test.gd", 60),
@@ -52,7 +52,7 @@ def run_process(name: str, command: list[str], log_path: Path, timeout: int) -> 
         output = exc.stdout or ""
         if isinstance(output, bytes):
             output = output.decode("utf-8", errors="replace")
-        log_path.write_text(output + "\nCAPETA: TIMEOUT\n", encoding="utf-8")
+        log_path.write_text(output + "\nMIT: TIMEOUT\n", encoding="utf-8")
         return {"name": name, "status": "timeout", "exit_code": None,
                 "duration_seconds": round(time.monotonic() - started, 2),
                 "passed_checks": len(re.findall(r"\bPASS\b", output)),
@@ -63,7 +63,7 @@ def run_process(name: str, command: list[str], log_path: Path, timeout: int) -> 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
-    parser.add_argument("--output-dir", default="build/capeta")
+    parser.add_argument("--output-dir", default="build/mit")
     parser.add_argument("--skip-multiplayer", action="store_true")
     args = parser.parse_args()
     output_dir = (ROOT / args.output_dir).resolve()
@@ -72,7 +72,7 @@ def main() -> int:
     results: list[dict] = []
 
     required = ["project.godot", "scenes/main.tscn", "scripts/world.gd",
-                "scripts/capeta_auditor.gd", "tests/build_test.gd",
+                "scripts/mit_auditor.gd", "tests/build_test.gd",
                 "tests/loot_test.gd", "tests/survival_test.gd"]
     missing = [item for item in required if not (ROOT / item).is_file()]
     results.append({"name": "repository_integrity", "status": "passed" if not missing else "failed",
@@ -104,7 +104,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             host.kill()
             host_output, _ = host.communicate()
-            host_output += "\nCAPETA: HOST TIMEOUT\n"
+            host_output += "\nMIT: HOST TIMEOUT\n"
         host_output = host_output or ""
         host_log.write_text(host_output, encoding="utf-8")
         host_failed = host.returncode != 0 or bool(re.search(r"\bFAIL\b|SCRIPT ERROR|Parse Error", host_output))
@@ -120,15 +120,15 @@ def main() -> int:
     score = round(100 * passed_suites / max(1, total_suites))
     verdict = "APROVADO" if passed_suites == total_suites else (
         "APROVADO COM RESSALVAS" if score >= 75 else "REPROVADO")
-    report = {"project": "SOLARA", "auditor": "CAPETA", "schema_version": 1,
+    report = {"project": "SOLARA", "auditor": "MIT", "schema_version": 1,
               "generated_at": datetime.now(timezone.utc).isoformat(),
               "commit": os.environ.get("GITHUB_SHA", "local"),
               "score": score, "passed_suites": passed_suites, "total_suites": total_suites,
               "verdict": verdict,
-              "visual_review": "Não automatizada no runner headless. No jogo, F10 abre o painel, F9 executa auditoria e F8 salva uma captura PNG em user://capeta/evidence/.",
+              "visual_review": "Não automatizada no runner headless. No jogo, F10 abre o painel, F9 executa auditoria e F8 salva uma captura PNG em user://mit/evidence/.",
               "results": results}
-    (output_dir / "capeta-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    lines = ["# CAPETA — Relatório de auditoria SOLARA", "",
+    (output_dir / "mit-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    lines = ["# MIT — Relatório de auditoria SOLARA", "",
              f"- **Resultado:** {verdict}", f"- **Nota:** {score}/100",
              f"- **Suítes aprovadas:** {passed_suites}/{total_suites}",
              f"- **Commit:** {report['commit']}", f"- **Gerado em:** {report['generated_at']}", "",
@@ -139,11 +139,11 @@ def main() -> int:
                      f"{item.get('passed_checks', 0)} | {item.get('failed_checks', 0)} |")
     lines += ["", "## Evidências", "",
               "Logs individuais anexados neste artefato. A inspeção visual exige capturas reais e revisão humana."]
-    (output_dir / "capeta-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"CAPETA: {verdict} — {passed_suites}/{total_suites} suítes — {score}/100")
+    (output_dir / "mit-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"MIT: {verdict} — {passed_suites}/{total_suites} suítes — {score}/100")
     for item in results:
         print(f"  {item['status'].upper():8} {item['name']} (exit={item.get('exit_code')})")
-    print(f"Relatório: {output_dir / 'capeta-report.md'}")
+    print(f"Relatório: {output_dir / 'mit-report.md'}")
     # Surface why a suite failed directly in the CI log (the full logs are
     # only available inside the uploaded artifact).
     for item in results:

@@ -69,18 +69,18 @@ other walking around with name tags.
 respawn by the lake with empty pockets while the world carries on. Sleeping can't
 skip the night while others are playing; it just gives you a rest.
 
-## CAPETA — QA and evidence
+## MIT — QA and evidence
 
 SOLARA includes an in-game runtime auditor and an automated test runner.
 
-- **F10** opens the CAPETA panel.
+- **F10** opens the MIT panel.
 - **F9** runs runtime integrity checks.
 - **F8** saves a PNG screenshot.
-- Runtime reports are saved under `user://capeta/reports/`; screenshots under `user://capeta/evidence/`.
-- Run the automated suite with `python3 tools/capeta/run_capeta.py --godot godot` after importing the project with Godot 4.7.
-- CI runs CAPETA before exporting the Android APK and uploads the report/logs separately.
+- Runtime reports are saved under `user://mit/reports/`; screenshots under `user://mit/evidence/`.
+- Run the automated suite with `python3 tools/mit/run_mit.py --godot godot` after importing the project with Godot 4.7.
+- CI runs MIT before exporting the Android APK and uploads the report/logs separately.
 
-See [tools/capeta/README.md](tools/capeta/README.md). CAPETA does not claim visual approval without captured images and human review.
+See [tools/mit/README.md](tools/mit/README.md). MIT does not claim visual approval without captured images and human review.
 
 ## Levy / Isis characters and tools: progress log
 
@@ -90,10 +90,10 @@ geometry is procedural, so nothing here adds to APK size.
 
 | Step | Result | Commit | Files |
 | --- | --- | --- | --- |
-| 1. CAPETA prints failing suite logs in the CI job log | DONE | `34e94e2` | `tools/capeta/run_capeta.py` |
+| 1. MIT prints failing suite logs in the CI job log | DONE | `34e94e2` | `tools/mit/run_mit.py` |
 | 2. Idle ("parado") animation for both characters | DONE, CI green | `457de3c` | `scripts/solara_character_visual.gd`, `tests/character_animation_test.gd` |
 | 3. Refined Levy/Isis models, feet fixed to the ground, shared mesh/material caches, Android budget test | DONE, CI green | `f92a03c` | `scripts/solara_character_visual.gd`, `tests/character_animation_test.gd` |
-| 4. New stylised axe and pickaxe + cartoon swing (anticipation, snap, impact hold, rebound) | DONE, CI green | `1f744c4` | `scripts/tool_hand.gd`, `scripts/solara_character_visual.gd`, `tests/tool_models_test.gd`, `tools/capeta/run_capeta.py` |
+| 4. New stylised axe and pickaxe + cartoon swing (anticipation, snap, impact hold, rebound) | DONE, CI green | `1f744c4` | `scripts/tool_hand.gd`, `scripts/solara_character_visual.gd`, `tests/tool_models_test.gd`, `tools/mit/run_mit.py` |
 
 Design notes: Levy and Isis share one joint hierarchy (`SolaraCharacterVisual`), so
 every animation (idle, walk, sprint, jump, crouch, axe/hatchet/pickaxe action) works
@@ -105,7 +105,7 @@ original designs, not copies of another game's assets. Budgets enforced by tests
 
 1. `terrain_vegetation_physics` fails in CI (`jogador pousa sobre o collider fisico do
    terreno`, delta about -4.4 m). It predates steps 1-4 (introduced with `1e56d1d`,
-   player landing physics) and is not related to characters. While CAPETA is red the
+   player landing physics) and is not related to characters. While MIT is red the
    workflow stops before the Android export, so **no APK has been built since**.
    Fix this first, then confirm the APK artifact and its size (limit 1.5 GB).
 2. Third-person tool grip: the held tool still uses the old mount (`WorldToolHand` on
@@ -121,7 +121,7 @@ original designs, not copies of another game's assets. Budgets enforced by tests
 6. No visual approval yet: only headless tests ran. Capture screenshots and review.
 
 **How to continue**: work on the branch above, run the suites with
-`python3 tools/capeta/run_capeta.py --godot godot`, and push with `git push`
+`python3 tools/mit/run_mit.py --godot godot`, and push with `git push`
 (direct GitHub API writes are blocked in the agent environment). Check CI with
 `gh api repos/Miet-hue/solara-/actions/runs?branch=feature/solara-levy-isis-procedural-characters`.
 Never start more than two workflow runs at once.

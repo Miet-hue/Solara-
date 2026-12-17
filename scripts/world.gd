@@ -37,7 +37,7 @@ var build: BuildSystem
 var weather: Weather
 var ruins: Ruins
 var net: NetSync
-var capeta: CapetaAuditor
+var mit: MitAuditor
 
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -145,10 +145,10 @@ func _ready() -> void:
 	hud.mobile_shift_lock_requested.connect(_toggle_mobile_shift_lock)
 	hud.set_mobile_shift_lock(player.shift_lock_enabled)
 
-	capeta = CapetaAuditor.new()
-	capeta.name = "CAPETA"
-	add_child(capeta)
-	capeta.setup(self)
+	mit = MitAuditor.new()
+	mit.name = "MIT"
+	add_child(mit)
+	mit.setup(self)
 
 	player.hurt.connect(_on_player_hurt)
 	player.died.connect(_on_player_died)
@@ -706,15 +706,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_F10:
-				capeta.toggle_panel()
+				mit.toggle_panel()
 				get_viewport().set_input_as_handled()
 				return
 			KEY_F9:
-				capeta.run_audit()
+				mit.run_audit()
 				get_viewport().set_input_as_handled()
 				return
 			KEY_F8:
-				capeta.capture_screenshot()
+				mit.capture_screenshot()
 				get_viewport().set_input_as_handled()
 				return
 

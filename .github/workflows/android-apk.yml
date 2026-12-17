@@ -1,4 +1,4 @@
-name: SOLARA Android APK + CAPETA
+name: SOLARA Android APK + MIT
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches:
       - feature/solara-levy-isis-procedural-characters
 
-# One consolidated pipeline: CAPETA tests first, APK export second.
+# One consolidated pipeline: MIT tests first, APK export second.
 concurrency:
   group: solara-android-apk
   cancel-in-progress: true
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android-apk:
-    name: CAPETA QA and Android APK
+    name: MIT QA and Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -53,11 +53,11 @@ jobs:
       - name: Validate project scripts
         run: "$GODOT_BIN --headless --path . --editor --quit"
 
-      - name: Check CAPETA runner syntax
-        run: python -m py_compile tools/capeta/run_capeta.py
+      - name: Check MIT runner syntax
+        run: python -m py_compile tools/mit/run_mit.py
 
-      - name: Run CAPETA automated audit
-        run: python tools/capeta/run_capeta.py --godot "$GODOT_BIN" --output-dir build/capeta
+      - name: Run MIT automated audit
+        run: python tools/mit/run_mit.py --godot "$GODOT_BIN" --output-dir build/mit
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -88,12 +88,12 @@ jobs:
           mkdir -p build
           "$GODOT_BIN" --headless --path . --export-debug "Android" build/SOLARA.apk
 
-      - name: Upload CAPETA report and logs
+      - name: Upload MIT report and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SOLARA-CAPETA-Report
-          path: build/capeta/
+          name: SOLARA-MIT-Report
+          path: build/mit/
           if-no-files-found: warn
           retention-days: 14
 

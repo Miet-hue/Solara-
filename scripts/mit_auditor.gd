@@ -1,10 +1,10 @@
-class_name CapetaAuditor
+class_name MitAuditor
 extends Node
 
 ## Auditor de QA local do SOLARA. F10 abre o painel, F9 executa testes e F8 captura evidências.
-const REPORT_DIR := "user://capeta/reports"
-const EVIDENCE_DIR := "user://capeta/evidence"
-const REPORT_PATH := REPORT_DIR + "/capeta_latest.json"
+const REPORT_DIR := "user://mit/reports"
+const EVIDENCE_DIR := "user://mit/evidence"
+const REPORT_PATH := REPORT_DIR + "/mit_latest.json"
 
 var _world: Variant
 var _canvas: CanvasLayer
@@ -40,7 +40,7 @@ func _build_panel() -> void:
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 	var heading := Label.new()
-	heading.text = "CAPETA  /  TESTES E AUDITORIA SOLARA"
+	heading.text = "MIT  /  TESTES E AUDITORIA SOLARA"
 	heading.add_theme_font_size_override("font_size", 18)
 	heading.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	column.add_child(heading)
@@ -113,9 +113,16 @@ func _update_metrics() -> void:
 	if not is_instance_valid(_world) or not is_instance_valid(_metrics_label):
 		return
 	var fps := Engine.get_frames_per_second()
-	var nodes: int = _world.get_tree().get_node_count()
+	var nodes := _get_node_count()
 	var memory_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
 	_metrics_label.text = "FPS: %d   |   Nós: %d   |   Memória estática: %.1f MB" % [fps, nodes, memory_mb]
+
+
+func _get_node_count() -> int:
+	if not is_instance_valid(_world):
+		return 0
+	var scene_tree := _world.get_tree()
+	return scene_tree.get_node_count() if scene_tree != null else 0
 
 
 func _add_check(checks: Array, code: String, label: String, passed: bool, detail: String) -> void:
@@ -154,20 +161,20 @@ func run_audit() -> Dictionary:
 	var score := int(round(100.0 * float(passed) / maxf(1.0, float(total))))
 	var verdict := "APROVADO" if passed == total else ("APROVADO COM RESSALVAS" if score >= 75 else "REPROVADO")
 	_last_report = {
-		"project": "SOLARA", "auditor": "CAPETA", "schema_version": 1,
+		"project": "SOLARA", "auditor": "MIT", "schema_version": 1,
 		"timestamp": Time.get_datetime_string_from_system(true),
 		"scope": "Auditoria local de integridade em runtime; não substitui testes automatizados nem revisão visual.",
 		"score": score, "passed": passed, "total": total, "verdict": verdict,
 		"performance": {
 			"fps": Engine.get_frames_per_second(),
-			"node_count": _world.get_tree().get_node_count(),
+			"node_count": _get_node_count(),
 			"static_memory_bytes": Performance.get_monitor(Performance.MEMORY_STATIC)
 		},
 		"checks": checks, "evidence": []
 	}
 	_save_report()
 	_refresh_report_text()
-	print("CAPETA: %s — %d/%d verificações (%d/100)." % [verdict, passed, total, score])
+	print("MIT: %s — %d/%d verificações (%d/100)." % [verdict, passed, total, score])
 	return _last_report
 
 
@@ -176,7 +183,7 @@ func capture_screenshot() -> String:
 		return ""
 	var image: Image = _world.get_viewport().get_texture().get_image()
 	if image.is_empty():
-		push_warning("CAPETA: viewport sem imagem; screenshot não foi criado.")
+		push_warning("MIT: viewport sem imagem; screenshot não foi criado.")
 		return ""
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(EVIDENCE_DIR))
 	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace(" ", "_")
@@ -184,7 +191,7 @@ func capture_screenshot() -> String:
 	var path := EVIDENCE_DIR + "/solara_" + stamp + "_" + unique_suffix + ".png"
 	var error_code: int = image.save_png(path)
 	if error_code != OK:
-		push_error("CAPETA: falha ao salvar screenshot: %s" % error_string(error_code))
+		push_error("MIT: falha ao salvar screenshot: %s" % error_string(error_code))
 		return ""
 	if not _last_report.is_empty():
 		var evidence: Array = _last_report.get("evidence", [])
@@ -193,7 +200,7 @@ func capture_screenshot() -> String:
 		_save_report()
 	if is_instance_valid(_report_label):
 		_report_label.text = "CAPTURA SALVA\n%s\n\n%s" % [path, _report_label.text]
-	print("CAPETA: screenshot salvo em %s" % path)
+	print("MIT: screenshot salvo em %s" % path)
 	return path
 
 
@@ -201,7 +208,7 @@ func _save_report() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(REPORT_DIR))
 	var file := FileAccess.open(REPORT_PATH, FileAccess.WRITE)
 	if file == null:
-		push_error("CAPETA: não foi possível escrever o relatório: %s" % error_string(FileAccess.get_open_error()))
+		push_error("MIT: não foi possível escrever o relatório: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.store_string(JSON.stringify(_last_report, "\t"))
 	file.close()

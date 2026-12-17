@@ -80,23 +80,20 @@ func _run() -> void:
 	for frame in 120:
 		await physics_frame
 	var grounded := player.is_on_floor()
+	# The drop point can be steeper than floor_max_angle, in which case the
+	# capsule slides downhill to flatter ground. Measure the physical ground
+	# under where the player actually came to rest, not under the drop point.
+	var rest_pos := player.global_position
 	var ground_query := PhysicsRayQueryParameters3D.create(
-		Vector3(fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) + 30.0, fall_point.y),
-		Vector3(fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) - 20.0, fall_point.y), 1
+		rest_pos + Vector3.UP * 10.0, rest_pos + Vector3.DOWN * 20.0, 1
 	)
 	ground_query.hit_back_faces = true
 	# The player's own capsule shares layer 1; it must not count as "ground".
 	ground_query.exclude = [player.get_rid()]
 	var ground_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ground_query)
 	var feet_y := player.global_position.y
-	print("  DIAG  player=%s analytic_y=%.3f swimming=%s flying=%s floor=%s depth=%.2f" % [
-		str(player.global_position), terrain.sample_height(fall_point.x, fall_point.y),
-		str(player.swimming), str(player.flying), str(player.is_on_floor()),
-		terrain.water_depth(fall_point.x, fall_point.y)])
-	print("  DIAG  ground_hit=%s" % str(ground_hit))
-	for i in player.get_slide_collision_count():
-		var sc := player.get_slide_collision(i)
-		print("  DIAG  slide[%d] collider=%s pos=%s normal=%s" % [i, str(sc.get_collider()), str(sc.get_position()), str(sc.get_normal())])
+	print("  INFO  player rest=%s (dropped at %s), floor=%s" % [
+		str(rest_pos), str(fall_point), str(player.is_on_floor())])
 	var physical_ground_y := float(ground_hit.get("position", Vector3(0.0, -9999.0, 0.0)).y)
 	var landed_on_surface := grounded and not ground_hit.is_empty() and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
 	ok = ok and landed_on_surface

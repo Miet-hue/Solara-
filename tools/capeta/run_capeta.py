@@ -17,6 +17,7 @@ TESTS = [
     ("character_animation", "tests/character_animation_test.gd", 60),
     ("build", "tests/build_test.gd", 360),
     ("loot", "tests/loot_test.gd", 360),
+    ("backpack", "tests/backpack_test.gd", 120),
     ("survival", "tests/survival_test.gd", 420),
 ]
 

@@ -674,6 +674,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	# Number keys: craft, pick a build piece, or choose the held item.
+	if event.keycode == KEY_I:
+		hud.toggle_backpack()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		var n: int = event.keycode - KEY_1
 		if craft_open:

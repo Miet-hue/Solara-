@@ -31,6 +31,9 @@ var side_panel: PanelContainer
 var side_label: Label
 var stats_panel: PanelContainer
 var hint_label: Label
+var backpack_panel: PanelContainer
+var backpack_label: Label
+var backpack_open := false
 
 ## 0 = compact (a small "H  controls" hint), 1 = controls shown, 2 = HUD hidden.
 var hud_mode := 0
@@ -212,6 +215,7 @@ func _ready() -> void:
 
 	_build_vitals()
 	_build_hotbar()
+	_build_backpack()
 	_build_game_over()
 
 	fade = ColorRect.new()
@@ -377,6 +381,87 @@ func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
 	_bars[key] = [bar, fg, col]
 
 
+
+## Inventory overlay reads the player's live inventory; it never owns item state.
+func _build_backpack() -> void:
+	backpack_panel = PanelContainer.new()
+	backpack_panel.name = "BackpackPanel"
+	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
+	backpack_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	backpack_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	backpack_panel.offset_left = -190
+	backpack_panel.offset_right = 190
+	backpack_panel.offset_top = -190
+	backpack_panel.offset_bottom = 190
+	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	backpack_panel.add_theme_stylebox_override("panel", _bg(0.92))
+	backpack_panel.visible = false
+	add_child(backpack_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	backpack_panel.add_child(box)
+
+	var title := Label.new()
+	title.text = "MOCHILA  |  INVENTÁRIO"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.62))
+	box.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(340, 250)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+
+	backpack_label = Label.new()
+	backpack_label.name = "BackpackContents"
+	backpack_label.custom_minimum_size = Vector2(330, 0)
+	backpack_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	backpack_label.add_theme_font_size_override("font_size", 15)
+	backpack_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.92))
+	scroll.add_child(backpack_label)
+
+	var close_button := Button.new()
+	close_button.text = "FECHAR  (I)"
+	close_button.pressed.connect(toggle_backpack)
+	box.add_child(close_button)
+
+
+func toggle_backpack() -> void:
+	backpack_open = not backpack_open
+	backpack_panel.visible = backpack_open
+	if backpack_open:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _update_backpack(p: PlayerController) -> void:
+	if not backpack_open:
+		return
+	var lines := ["RECURSOS E CONSUMÍVEIS"]
+	var found := false
+	for key in Items.LABELS:
+		var amount := int(p.inv.get(key, 0))
+		if amount > 0:
+			lines.append("• %s  × %d" % [Items.label(key), amount])
+			found = true
+	if not found:
+		lines.append("Nenhum recurso carregado")
+	lines.append("")
+	lines.append("FERRAMENTAS")
+	var tool_found := false
+	for key in Items.TOOLS:
+		if p.tools.has(key):
+			lines.append("• %s  |  durabilidade: %d/%d" % [
+				Items.label(key), int(p.tools[key]), int(Items.TOOLS[key].uses)])
+			tool_found = true
+	if not tool_found:
+		lines.append("Nenhuma ferramenta")
+	lines.append("")
+	lines.append("Equipado: %s" % Items.label(p.held))
+	backpack_label.text = "\n".join(lines)
+
+
 func _build_game_over() -> void:
 	game_over = PanelContainer.new()
 	var sb := _bg()
@@ -451,6 +536,9 @@ func _apply_hud_mode() -> void:
 	stats_panel.visible = hud_mode != 2
 	vitals_panel.visible = hud_mode != 2 and _survival
 	hotbar_panel.visible = hud_mode != 2 and _survival
+	if hud_mode == 2:
+		backpack_open = false
+		backpack_panel.visible = false
 
 
 func toast(text: String) -> void:
@@ -505,6 +593,7 @@ func set_vitals(p: PlayerController) -> void:
 		slots.append(("[%d %s]" if item == p.held else " %d %s ") % [i + 1, name])
 	hotbar_label.text = " ".join(slots)
 	_update_hotbar(bar, p.held)
+	_update_backpack(p)
 
 	var food := []
 	for k in Items.FOOD:

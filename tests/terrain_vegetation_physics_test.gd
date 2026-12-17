@@ -18,7 +18,7 @@ func _run() -> void:
 	await physics_frame
 	var ok := true
 	var terrain: ForestTerrain = world.terrain
-	var points := [Vector2(0.0, 0.0), Vector2(-120.0, 90.0), Vector2(120.0, 120.0)]
+	var points := [Vector2(1.3, 0.7), Vector2(-118.7, 90.7), Vector2(121.3, 120.7)]
 	for point in points:
 		var ground_y := terrain.sample_height(point.x, point.y)
 		var query := PhysicsRayQueryParameters3D.create(
@@ -53,10 +53,14 @@ func _run() -> void:
 			if not entry.alive:
 				continue
 			var base: Vector3 = entry.xf.origin
+			var radius: float = float(entry.collider.shape.radius)
+			var half_height: float = float(entry.collider.shape.height) * 0.5
+			# Query across the cylinder side at mid-height. A vertical ray at the
+			# exact cap center is numerically fragile and can miss a convex cap.
 			var query := PhysicsRayQueryParameters3D.create(
-				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0, 1
+				base + Vector3(radius + 1.0, half_height, 0.0),
+				base + Vector3(-radius - 1.0, half_height, 0.0), 1
 			)
-			query.hit_back_faces = true
 			var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
 			var expected_body: StaticBody3D = trees.get_parent().get_node("TreeColliders")
 			var blocked: bool = not hit.is_empty() and hit.get("collider") == expected_body

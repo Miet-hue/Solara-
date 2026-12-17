@@ -12,9 +12,12 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	var bg := ColorRect.new()
+	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.07, 0.10, 0.08)
+	bg.texture = load("res://assets/branding/solara_menu.svg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
 	var center := CenterContainer.new()
@@ -27,17 +30,11 @@ func _ready() -> void:
 	center.add_child(box)
 
 	var title := Label.new()
-	title.text = "FOREST WORLD"
+	title.text = "SOLARA"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", Color(0.86, 0.92, 0.78))
 	box.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "Survive the forest. Watch out for the bear."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color(0.65, 0.72, 0.62))
-	box.add_child(sub)
 
 	box.add_child(_spacer(10))
 	box.add_child(_caption("Your name"))

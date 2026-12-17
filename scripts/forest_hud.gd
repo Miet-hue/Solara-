@@ -50,6 +50,10 @@ var stats_panel: PanelContainer
 var hint_label: Label
 var backpack_panel: PanelContainer
 var backpack_label: Label
+var backpack_grid: GridContainer
+var backpack_quickbar: HBoxContainer
+var backpack_slot_buttons: Array[Button] = []
+var backpack_quickbar_labels: Array[Label] = []
 var backpack_open := false
 
 ## 0 = compact (a small "H  controls" hint), 1 = controls shown, 2 = HUD hidden.
@@ -150,11 +154,11 @@ func _ready() -> void:
 	var right := PanelContainer.new()
 	stats_panel = right
 	right.add_theme_stylebox_override("panel", _bg(0.58))
-	right.anchor_left = 0.0
-	right.anchor_right = 0.0
-	right.grow_horizontal = Control.GROW_DIRECTION_END
-	right.offset_left = 16
-	right.offset_right = 204
+	right.anchor_left = 1.0
+	right.anchor_right = 1.0
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right.offset_left = -220
+	right.offset_right = -16
 	right.offset_top = 16
 	right.offset_bottom = 16
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -272,10 +276,10 @@ func _build_vitals() -> void:
 	combat_vitals_panel.add_theme_stylebox_override("panel", _bg(0.58))
 	combat_vitals_panel.anchor_left = 0.0
 	combat_vitals_panel.anchor_right = 0.0
-	combat_vitals_panel.offset_left = 216
-	combat_vitals_panel.offset_right = 424
-	combat_vitals_panel.offset_top = 16
-	combat_vitals_panel.offset_bottom = 78
+	combat_vitals_panel.offset_left = 16
+	combat_vitals_panel.offset_right = 224
+	combat_vitals_panel.offset_top = 56
+	combat_vitals_panel.offset_bottom = 118
 	combat_vitals_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(combat_vitals_panel)
 
@@ -335,10 +339,10 @@ func _build_hotbar() -> void:
 	hotbar_panel.anchor_bottom = 1.0
 	hotbar_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hotbar_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hotbar_panel.offset_left = -205
-	hotbar_panel.offset_right = 205
-	hotbar_panel.offset_top = -78
-	hotbar_panel.offset_bottom = -12
+	hotbar_panel.offset_left = -332
+	hotbar_panel.offset_right = 332
+	hotbar_panel.offset_top = -72
+	hotbar_panel.offset_bottom = -8
 	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	hotbar_panel.add_theme_stylebox_override("panel", _bg(0.58))
 	add_child(hotbar_panel)
@@ -347,10 +351,10 @@ func _build_hotbar() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 7)
 	hotbar_panel.add_child(row)
-	for i in 5:
+	for i in 9:
 		var slot := Button.new()
 		slot.name = "HotbarSlot%d" % (i + 1)
-		slot.custom_minimum_size = Vector2(58, 62)
+		slot.custom_minimum_size = Vector2(64, 56)
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.add_theme_stylebox_override("normal", _hotbar_style(i == _selected_slot))
@@ -362,16 +366,16 @@ func _build_hotbar() -> void:
 
 		var icon := TextureRect.new()
 		icon.name = "ItemIcon"
-		icon.position = Vector2(14, 3)
-		icon.size = Vector2(30, 30)
+		icon.position = Vector2(17, 2)
+		icon.size = Vector2(30, 28)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(icon)
 
 		var label := Label.new()
-		label.position = Vector2(1, 34)
-		label.size = Vector2(56, 24)
+		label.position = Vector2(1, 31)
+		label.size = Vector2(62, 22)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -549,12 +553,12 @@ func _hotbar_style(selected: bool) -> StyleBoxFlat:
 func _update_hotbar(items: Array, selected_item: String) -> void:
 	_hotbar_items.clear()
 	for item in items:
-		if _hotbar_items.size() >= 5:
+		if _hotbar_items.size() >= 9:
 			break
 		_hotbar_items.append(String(item))
 	_selected_slot = _hotbar_items.find(selected_item)
 	set_mobile_action_label(selected_item)
-	for i in 5:
+	for i in 9:
 		var item := _hotbar_items[i] if i < _hotbar_items.size() else ""
 		var display := Items.label(item) if item != "" else "Vazio"
 		if item != "" and Items.TOOLS.has(item):
@@ -642,49 +646,145 @@ func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
 
 
 ## Inventory overlay reads the player's live inventory; it never owns item state.
+## Fortnite-inspired inventory: nine quick slots and a 9 x 4 item grid.
+## The overlay is a view of PlayerController data; it does not own inventory state.
 func _build_backpack() -> void:
 	backpack_panel = PanelContainer.new()
 	backpack_panel.name = "BackpackPanel"
-	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
-	backpack_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	backpack_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	backpack_panel.offset_left = -190
-	backpack_panel.offset_right = 190
-	backpack_panel.offset_top = -190
-	backpack_panel.offset_bottom = 190
+	backpack_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backpack_panel.offset_left = 14
+	backpack_panel.offset_top = 14
+	backpack_panel.offset_right = -14
+	backpack_panel.offset_bottom = -14
 	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	backpack_panel.add_theme_stylebox_override("panel", _bg(0.92))
+	var panel_style := _bg(0.94)
+	panel_style.set_corner_radius_all(12)
+	panel_style.set_border_width_all(3)
+	panel_style.border_color = Color(0.48, 0.52, 0.57, 0.95)
+	panel_style.content_margin_left = 14
+	panel_style.content_margin_right = 14
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
+	backpack_panel.add_theme_stylebox_override("panel", panel_style)
 	backpack_panel.visible = false
 	add_child(backpack_panel)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	backpack_panel.add_child(box)
 
+	backpack_quickbar = HBoxContainer.new()
+	backpack_quickbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	backpack_quickbar.add_theme_constant_override("separation", 5)
+	box.add_child(backpack_quickbar)
+	for i in 9:
+		var quick := Button.new()
+		quick.name = "InventoryQuickSlot%d" % (i + 1)
+		quick.custom_minimum_size = Vector2(58, 42)
+		quick.focus_mode = Control.FOCUS_NONE
+		quick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		quick.add_theme_stylebox_override("normal", _inventory_slot_style(false))
+		quick.add_theme_font_size_override("font_size", 10)
+		quick.text = "%d\n—" % (i + 1)
+		backpack_quickbar.add_child(quick)
+		var quick_label := Label.new()
+		quick_label.text = ""
+		backpack_quickbar_labels.append(quick_label)
+
 	var title := Label.new()
-	title.text = "MOCHILA  |  INVENTÁRIO"
+	title.text = "INVENTÁRIO"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.62))
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98))
+	_outline(title)
 	box.add_child(title)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(340, 250)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(scroll)
+	backpack_grid = GridContainer.new()
+	backpack_grid.name = "InventoryGrid"
+	backpack_grid.columns = 9
+	backpack_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	backpack_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	backpack_grid.add_theme_constant_override("h_separation", 6)
+	backpack_grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(backpack_grid)
+	for i in 36:
+		var cell := Button.new()
+		cell.name = "InventoryCell%d" % (i + 1)
+		cell.custom_minimum_size = Vector2(0, 48)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.focus_mode = Control.FOCUS_NONE
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_theme_stylebox_override("normal", _inventory_slot_style(false))
+		cell.add_theme_stylebox_override("hover", _inventory_slot_style(false))
+		cell.add_theme_font_size_override("font_size", 10)
+		cell.add_theme_color_override("font_color", Color(0.94, 0.95, 0.98))
+		cell.text = ""
+		backpack_grid.add_child(cell)
+		backpack_slot_buttons.append(cell)
 
 	backpack_label = Label.new()
 	backpack_label.name = "BackpackContents"
-	backpack_label.custom_minimum_size = Vector2(330, 0)
+	backpack_label.custom_minimum_size = Vector2(0, 20)
 	backpack_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	backpack_label.add_theme_font_size_override("font_size", 15)
-	backpack_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.92))
-	scroll.add_child(backpack_label)
+	backpack_label.add_theme_font_size_override("font_size", 10)
+	backpack_label.add_theme_color_override("font_color", Color(0.76, 0.82, 0.88))
+	box.add_child(backpack_label)
 
 	var close_button := Button.new()
 	close_button.text = "FECHAR  (I)"
+	close_button.custom_minimum_size = Vector2(0, 36)
+	close_button.focus_mode = Control.FOCUS_NONE
 	close_button.pressed.connect(toggle_backpack)
 	box.add_child(close_button)
+
+
+func _inventory_slot_style(selected: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.22, 0.23, 0.25, 0.96)
+	style.border_color = Color(0.48, 0.50, 0.53, 0.95)
+	style.set_border_width_all(2 if selected else 1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = 3
+	style.content_margin_right = 3
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	return style
+
+
+func _update_backpack(p: PlayerController) -> void:
+	if not backpack_open:
+		return
+	var lines := ["RECURSOS E CONSUMÍVEIS"]
+	var entries: Array[String] = []
+	for key in Items.LABELS:
+		var amount := int(p.inv.get(key, 0))
+		if amount > 0:
+			lines.append("%s  × %d" % [Items.label(key), amount])
+			entries.append("%s\n×%d" % [Items.label(key), amount])
+	lines.append("")
+	lines.append("FERRAMENTAS")
+	for key in Items.TOOLS:
+		if p.tools.has(key):
+			var durability := int(p.tools[key])
+			var maximum := int(Items.TOOLS[key].uses)
+			lines.append("%s  |  durabilidade: %d/%d" % [Items.label(key), durability, maximum])
+			entries.append("%s\n%d/%d" % [Items.label(key), durability, maximum])
+	if entries.is_empty():
+		lines.append("Nenhum item carregado")
+	for i in backpack_slot_buttons.size():
+		var cell := backpack_slot_buttons[i]
+		cell.text = entries[i] if i < entries.size() else ""
+		cell.disabled = i >= entries.size()
+		cell.add_theme_stylebox_override("normal", _inventory_slot_style(i < entries.size()))
+	for i in 9:
+		var quick := backpack_quickbar.get_child(i) as Button
+		var item := _hotbar_items[i] if i < _hotbar_items.size() else ""
+		quick.text = "%d\n%s" % [i + 1, Items.label(item) if item != "" else "—"]
+		quick.disabled = item == ""
+	if p.held != "":
+		lines.append("")
+		lines.append("Equipado: %s" % Items.label(p.held))
+	backpack_label.text = "  •  ".join(lines)
 
 
 func toggle_backpack() -> void:

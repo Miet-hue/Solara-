@@ -283,5 +283,9 @@ func _build_collision() -> void:
 
 	var col := CollisionShape3D.new()
 	col.name = "TerrainCollision"
-	col.shape = am.create_trimesh_shape()
+	var terrain_shape := am.create_trimesh_shape() as ConcavePolygonShape3D
+	terrain_shape.backface_collision = true
+	col.shape = terrain_shape
 	add_child(col)
+	collision_layer = 1
+	collision_mask = 1

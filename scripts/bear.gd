@@ -379,8 +379,15 @@ func _wall_toward_player(delta: float) -> bool:
 
 
 static func _alive(n: Node3D) -> bool:
-	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion() \
-		and n.has_method("is_alive") and bool(n.call("is_alive"))
+	if n == null or not is_instance_valid(n) or n.is_queued_for_deletion():
+		return false
+	if n is PlayerController:
+		return (n as PlayerController).alive
+	if n is RemotePlayer:
+		return (n as RemotePlayer).alive
+	if n is Animal:
+		return (n as Animal).alive
+	return n.has_method("is_alive") and bool(n.call("is_alive"))
 
 
 func _hunting_player() -> bool:
@@ -489,7 +496,16 @@ func _land_hit() -> void:
 	var at: Vector3 = target.global_position
 	var victim := target
 	var dmg := PLAYER_DAMAGE if _hunting_player() else ATTACK_DAMAGE
-	victim.call("take_damage", dmg, global_position)
+	# Avoid dynamic Object.call() on remote avatars during the physics tick:
+	# typed dispatch prevents a stale lambda/callable capture when peers leave.
+	if victim is RemotePlayer:
+		(victim as RemotePlayer).take_damage(dmg, global_position)
+	elif victim is PlayerController:
+		(victim as PlayerController).take_damage(dmg, global_position)
+	elif victim is Animal:
+		(victim as Animal).take_damage(dmg, global_position)
+	else:
+		return
 	struck.emit(victim, at)
 	if not _alive(victim):
 		made_kill.emit(victim)

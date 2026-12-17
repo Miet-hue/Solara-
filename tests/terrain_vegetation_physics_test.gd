@@ -23,8 +23,9 @@ func _run() -> void:
 		var ground_y := terrain.sample_height(point.x, point.y)
 		var query := PhysicsRayQueryParameters3D.create(
 			Vector3(point.x, ground_y + 25.0, point.y),
-			Vector3(point.x, ground_y - 15.0, point.y)
+			Vector3(point.x, ground_y - 15.0, point.y), 1
 		)
+		query.hit_back_faces = true
 		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
 		var valid: bool = not hit.is_empty() and float(hit.get("normal", Vector3.ZERO).y) > 0.75
 		ok = ok and valid
@@ -53,10 +54,12 @@ func _run() -> void:
 				continue
 			var base: Vector3 = entry.xf.origin
 			var query := PhysicsRayQueryParameters3D.create(
-				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0
+				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0, 1
 			)
+			query.hit_back_faces = true
 			var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
-			var blocked: bool = not hit.is_empty() and hit.get("collider") == trees.get_parent().get_node("TreeColliders")
+			var expected_body: StaticBody3D = trees.get_parent().get_node("TreeColliders")
+			var blocked: bool = not hit.is_empty() and hit.get("collider") == expected_body
 			ok = ok and blocked
 			print("  %s tronco bloqueia raycast físico" % ("PASS" if blocked else "FAIL"))
 			break

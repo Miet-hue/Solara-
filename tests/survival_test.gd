@@ -165,7 +165,7 @@ func _run() -> void:
 		t4 += 0.1
 		if first_hit < 0.0 and p.health < 100.0:
 			first_hit = t4
-	print("  first hit at %.1f s, dead at %.1f s, cause '%s'" % [first_hit, t4, p.death_cause])
+	print("  first hit at %.1f s, dead at %.1f s, cause '%s', hp %.1f, bear state %s, distance %.1f, cooldown %.2f, target=%s, god_mode=%s" % [first_hit, t4, p.death_cause, p.health, bear.state_name(), bear.global_position.distance_to(p.global_position), bear._cooldown, str(bear.target == p), str(p.god_mode)])
 	check(not p.alive and p.death_cause == "bear", "a player who stands still gets killed by the bear")
 	await wait(2.0)
 	check(world.game_over and world.hud.game_over.visible, "game-over card is shown")

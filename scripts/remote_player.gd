@@ -74,8 +74,10 @@ func scent_bonus() -> float:
 
 ## Only happens on the host: pass the blow on to that player's own game.
 func take_damage(amount: float, from: Vector3) -> void:
-	if net != null and alive:
-		net.send_hurt(peer_id, amount, from)
+	if is_instance_valid(net) and alive and peer_id > 1:
+		# Defer the RPC out of the bear physics callback; the host owns damage
+		# routing and the client applies it to its local PlayerController.
+		net.call_deferred("send_hurt", peer_id, amount, from)
 
 
 func apply_state(pos: Vector3, yaw: float, pitch: float, flags: int, n: float, sc: float, item: String) -> void:

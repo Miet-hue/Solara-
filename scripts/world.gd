@@ -400,6 +400,8 @@ func _build_forest() -> void:
 
 	_tree_body = StaticBody3D.new()
 	_tree_body.name = "TreeColliders"
+	_tree_body.collision_layer = 1
+	_tree_body.collision_mask = 1
 	add_child(_tree_body)
 
 	trees = TreeRegistry.new()

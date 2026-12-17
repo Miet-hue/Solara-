@@ -88,10 +88,9 @@ func _physics_process(delta: float) -> void:
 	var best: Node3D = null
 	var best_t := 2.0
 	for c in _targets():
-		var r: float = 1.1 if c is Bear else (1.25 if c is Animal else 0.55)
-		# Animal meshes place the deer torso well above its root; aim at the
-		# visible body rather than the feet so arrows can hit from gameplay view.
-		var center: Vector3 = c.global_position + Vector3.UP * (0.9 if c is Bear else (0.75 if c is Animal else 0.45))
+		var r: float = 1.1 if c is Bear else (float(c.cfg.body_rad) + 0.65 if c is Animal else 0.55)
+		# Use the actual torso pivot from CritterBuilder; root position is at the feet.
+		var center: Vector3 = c.global_position + Vector3.UP * (0.9 if c is Bear else (c._body_y if c is Animal else 0.45))
 		var t := _segment_sphere(from, to, center, r)
 		if t >= 0.0 and t < best_t:
 			best_t = t

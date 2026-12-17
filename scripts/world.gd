@@ -38,6 +38,7 @@ var weather: Weather
 var ruins: Ruins
 var net: NetSync
 var capeta: CapetaAuditor
+var capeta_chat: CapetaChat
 
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D

@@ -125,6 +125,15 @@ func _run() -> void:
 
 	# --- the bear hunts the player -------------------------------------------
 	print("BEAR HUNT")
+	# Isolate this AI test from unrelated prey. In a populated world the bear
+	# may correctly prefer a nearby deer over a player; that is not a failure
+	# of player detection. Keep the player as the only available target here.
+	for animal in wl.animals.duplicate():
+		if is_instance_valid(animal):
+			animal.queue_free()
+		wl.animals.clear()
+		await wait(0.1)
+	check(wl.players().has(p), "survival player is registered with wildlife AI")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var field := Vector3.ZERO
@@ -136,6 +145,8 @@ func _run() -> void:
 			break
 	p.global_position = field + Vector3(0, 0.5, 0)
 	bear._ignore_player_t = 0.0
+	bear.target = null
+	bear._think_timer = 0.0
 	bear.global_position = field + Vector3(18, 0, 0)
 	bear._ground_y = ter.sample_height(bear.global_position.x, bear.global_position.z)
 	var noticed := false

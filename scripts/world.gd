@@ -249,7 +249,7 @@ func _build_environment() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.shadow_enabled = true
+	sun.shadow_enabled = bool(performance.sun_shadows)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(performance.shadow_splits) == 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = float(performance.shadow_distance)
 	sun.directional_shadow_split_1 = 0.06
@@ -313,7 +313,8 @@ func _update_sun() -> void:
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(ForestTerrain.SIZE, ForestTerrain.SIZE)
+	var ocean_size := maxf(ForestTerrain.SIZE, float(performance.ocean_size))
+	plane.size = Vector2(ocean_size, ocean_size)
 	plane.subdivide_width = int(performance.water_subdivisions)
 	plane.subdivide_depth = int(performance.water_subdivisions)
 
@@ -327,8 +328,8 @@ func _build_water() -> void:
 	mi.position = Vector3(0, ForestTerrain.WATER_LEVEL, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(
-		Vector3(-ForestTerrain.HALF, -2.0, -ForestTerrain.HALF),
-		Vector3(ForestTerrain.SIZE, 4.0, ForestTerrain.SIZE))
+		Vector3(-ocean_size * 0.5, -2.0, -ocean_size * 0.5),
+		Vector3(ocean_size, 4.0, ocean_size))
 	add_child(mi)
 
 

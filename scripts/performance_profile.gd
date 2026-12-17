@@ -5,7 +5,9 @@ extends RefCounted
 ## The Android profile is deliberately conservative for mid/low-range phones.
 
 static func is_mobile() -> bool:
-	return OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS"
+	# SOLARA_FORCE_MOBILE=1 lets CI and desktop testing exercise the Android profile.
+	return OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS" \
+		or OS.get_environment("SOLARA_FORCE_MOBILE") == "1"
 
 
 static func for_device(mobile: bool) -> Dictionary:

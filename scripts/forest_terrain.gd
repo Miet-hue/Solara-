@@ -180,7 +180,17 @@ func _height_grid(n: int) -> PackedFloat32Array:
 	return out
 
 
-func _grid_indices(n: int) -> PackedInt32Array:
+## Triangle indices for the (n+1)x(n+1) height grid.
+##
+## The render mesh and the collision mesh need OPPOSITE winding:
+##  - Rendering: Godot treats clockwise triangles (seen from the front) as front
+##    faces, so the ground must be clockwise seen from above or back-face
+##    culling removes it and the terrain turns invisible while the (separate)
+##    collision mesh still holds the player up. This was the "invisible ground"
+##    bug: b2e12be flipped the winding for physics and also flipped the visuals.
+##  - Collision: the upward-facing right-hand normal keeps downward raycasts and
+##    the player's capsule reliable on the one-sided concave shape.
+func _grid_indices(n: int, for_render: bool) -> PackedInt32Array:
 	var idx := PackedInt32Array()
 	idx.resize(n * n * 6)
 	var k := 0
@@ -188,16 +198,20 @@ func _grid_indices(n: int) -> PackedInt32Array:
 		var prevrow := (j - 1) * (n + 1)
 		var thisrow := j * (n + 1)
 		for i in range(1, n + 1):
-			# Winding matches Godot's own PlaneMesh so back-face culling works.
-			# Winding must face upward: terrain is a one-sided concave
-			# collision surface, so downward-facing triangles can be missed by
-			# downward player/raycast queries.
-			idx[k] = prevrow + i - 1
-			idx[k + 1] = thisrow + i - 1
-			idx[k + 2] = prevrow + i
-			idx[k + 3] = prevrow + i
-			idx[k + 4] = thisrow + i - 1
-			idx[k + 5] = thisrow + i
+			if for_render:
+				idx[k] = prevrow + i - 1
+				idx[k + 1] = prevrow + i
+				idx[k + 2] = thisrow + i - 1
+				idx[k + 3] = prevrow + i
+				idx[k + 4] = thisrow + i
+				idx[k + 5] = thisrow + i - 1
+			else:
+				idx[k] = prevrow + i - 1
+				idx[k + 1] = thisrow + i - 1
+				idx[k + 2] = prevrow + i
+				idx[k + 3] = prevrow + i
+				idx[k + 4] = thisrow + i - 1
+				idx[k + 5] = thisrow + i
 			k += 6
 	return idx
 
@@ -238,7 +252,7 @@ func _build_visual() -> void:
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = _grid_indices(n)
+	arrays[Mesh.ARRAY_INDEX] = _grid_indices(n, true)
 
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -248,10 +262,10 @@ func _build_visual() -> void:
 	# The palette above is authored in sRGB; without this Godot would treat the
 	# values as linear and the ground washes out to pale mint.
 	mat.vertex_color_is_srgb = true
-	# Keep the terrain visible from both sides. A reversed triangle winding or
-	# mobile Vulkan backend difference must never turn the walkable ground
-	# invisible while its independent collision mesh remains active.
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Normal back-face culling: the render mesh now has correct front-face
+	# winding (see _grid_indices). Rendering both sides would only double the
+	# fragment work and flip the lighting normal on back faces.
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	mat.albedo_color = Color.WHITE
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	mat.roughness = 0.96
@@ -284,7 +298,7 @@ func _build_collision() -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_INDEX] = _grid_indices(n)
+	arrays[Mesh.ARRAY_INDEX] = _grid_indices(n, false)
 
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

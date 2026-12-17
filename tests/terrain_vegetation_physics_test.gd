@@ -18,15 +18,30 @@ func _run() -> void:
 	await physics_frame
 	var ok := true
 	var terrain: ForestTerrain = world.terrain
-	# Visual regression: collision alone is insufficient. The generated ground
-	# must also have a visible render mesh and a two-sided material on Android.
+	# Visual regression: collision alone is insufficient. The ground must have a
+	# render mesh whose triangles are FRONT faces seen from above (Godot: clockwise,
+	# which is how Plane(a, b, c) defines its normal), otherwise back-face culling
+	# hides it while the separate collision mesh still holds the player up.
 	var terrain_mesh: MeshInstance3D = terrain.get_node_or_null("TerrainMesh") as MeshInstance3D
 	var visual_ok := is_instance_valid(terrain_mesh) and terrain_mesh.visible
 	visual_ok = visual_ok and terrain_mesh.mesh != null and terrain_mesh.mesh.get_surface_count() == 1
+	var facing_up := 0
+	var facing_down := 0
 	if visual_ok:
 		var terrain_material := terrain_mesh.mesh.surface_get_material(0) as BaseMaterial3D
-		visual_ok = is_instance_valid(terrain_material) and terrain_material.cull_mode == BaseMaterial3D.CULL_DISABLED
-	print("  %s malha visual do terreno existe, está visível e não sofre descarte por face" % ("PASS" if visual_ok else "FAIL"))
+		visual_ok = is_instance_valid(terrain_material) and terrain_material.cull_mode == BaseMaterial3D.CULL_BACK
+		var arrays := terrain_mesh.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t_i in range(0, indices.size(), 3):
+			var front := Plane(verts[indices[t_i]], verts[indices[t_i + 1]], verts[indices[t_i + 2]]).normal
+			if front.y > 0.0:
+				facing_up += 1
+			else:
+				facing_down += 1
+		visual_ok = visual_ok and facing_up > 0 and facing_down == 0
+	print("  INFO  terreno visual: %d triangulos de frente para cima, %d para baixo" % [facing_up, facing_down])
+	print("  %s malha visual do terreno é face frontal vista de cima (com descarte de face de trás ativo)" % ("PASS" if visual_ok else "FAIL"))
 	ok = ok and visual_ok
 	var points := [Vector2(1.3, 0.7), Vector2(-118.7, 90.7), Vector2(121.3, 120.7)]
 	for point in points:

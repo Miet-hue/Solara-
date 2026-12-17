@@ -248,6 +248,12 @@ func _build_visual() -> void:
 	# The palette above is authored in sRGB; without this Godot would treat the
 	# values as linear and the ground washes out to pale mint.
 	mat.vertex_color_is_srgb = true
+	# Keep the terrain visible from both sides. A reversed triangle winding or
+	# mobile Vulkan backend difference must never turn the walkable ground
+	# invisible while its independent collision mesh remains active.
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color.WHITE
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	mat.roughness = 0.96
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.15
@@ -256,7 +262,9 @@ func _build_visual() -> void:
 	mesh_instance = MeshInstance3D.new()
 	mesh_instance.name = "TerrainMesh"
 	mesh_instance.mesh = am
-	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mesh_instance.visible = true
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh_instance.extra_cull_margin = 2.0
 	add_child(mesh_instance)
 
 

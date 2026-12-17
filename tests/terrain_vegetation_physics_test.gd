@@ -18,6 +18,16 @@ func _run() -> void:
 	await physics_frame
 	var ok := true
 	var terrain: ForestTerrain = world.terrain
+	# Visual regression: collision alone is insufficient. The generated ground
+	# must also have a visible render mesh and a two-sided material on Android.
+	var terrain_mesh: MeshInstance3D = terrain.get_node_or_null("TerrainMesh") as MeshInstance3D
+	var visual_ok := is_instance_valid(terrain_mesh) and terrain_mesh.visible
+	visual_ok = visual_ok and terrain_mesh.mesh != null and terrain_mesh.mesh.get_surface_count() == 1
+	if visual_ok:
+		var terrain_material := terrain_mesh.mesh.surface_get_material(0) as BaseMaterial3D
+		visual_ok = is_instance_valid(terrain_material) and terrain_material.cull_mode == BaseMaterial3D.CULL_DISABLED
+	print("  %s malha visual do terreno existe, está visível e não sofre descarte por face" % ("PASS" if visual_ok else "FAIL"))
+	ok = ok and visual_ok
 	var points := [Vector2(1.3, 0.7), Vector2(-118.7, 90.7), Vector2(121.3, 120.7)]
 	for point in points:
 		var ground_y := terrain.sample_height(point.x, point.y)

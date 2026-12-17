@@ -2,9 +2,11 @@
 """MIT: deterministic headless QA runner for SOLARA's Godot test suites."""
 from __future__ import annotations
 import argparse
+import codecs
 import json
 import os
 import re
+import selectors
 import subprocess
 import sys
 import time
@@ -35,31 +37,78 @@ TESTS = [
 
 
 def run_process(name: str, command: list[str], log_path: Path, timeout: int) -> dict:
+    """Run one suite with live output, heartbeat and a hard per-suite timeout."""
     started = time.monotonic()
+    print(f"MIT: INICIANDO {name} (limite={timeout}s)", flush=True)
+    output_parts: list[str] = []
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    last_activity = started
+    timed_out = False
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, timeout=timeout, check=False)
-        output = result.stdout or ""
-        log_path.write_text(output, encoding="utf-8")
+        with log_path.open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+            assert process.stdout is not None
+            selector = selectors.DefaultSelector()
+            selector.register(process.stdout, selectors.EVENT_READ)
+            deadline = started + timeout
+            while True:
+                now = time.monotonic()
+                if now >= deadline:
+                    timed_out = True
+                    process.kill()
+                    break
+                events = selector.select(timeout=min(5.0, max(0.1, deadline - now)))
+                if events:
+                    chunk = os.read(process.stdout.fileno(), 8192)
+                    if chunk:
+                        text = decoder.decode(chunk)
+                        output_parts.append(text)
+                        log.write(text)
+                        log.flush()
+                        sys.stdout.write(text)
+                        sys.stdout.flush()
+                        last_activity = time.monotonic()
+                    elif process.poll() is not None:
+                        break
+                elif process.poll() is not None:
+                    break
+                elif time.monotonic() - last_activity >= 30:
+                    print(f"MIT: AINDA EXECUTANDO {name} — {int(time.monotonic() - started)}s sem nova saída", flush=True)
+                    last_activity = time.monotonic()
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                output_parts.append(tail)
+                log.write(tail)
+                sys.stdout.write(tail)
+                sys.stdout.flush()
+            if timed_out:
+                process.wait(timeout=10)
+                log.write(f"\nMIT: TIMEOUT após {timeout}s\n")
+            else:
+                process.wait(timeout=10)
+            selector.close()
+        output = "".join(output_parts)
         passed_checks = len(re.findall(r"\bPASS\b", output))
         failed_checks = len(re.findall(r"\bFAIL\b", output))
         script_error = bool(re.search(r"(SCRIPT ERROR|Parse Error|ERROR: Failed loading resource)", output))
-        passed = result.returncode == 0 and failed_checks == 0 and not script_error
-        return {"name": name, "status": "passed" if passed else "failed",
-                "exit_code": result.returncode, "duration_seconds": round(time.monotonic() - started, 2),
-                "passed_checks": passed_checks, "failed_checks": failed_checks,
-                "log": str(log_path.relative_to(ROOT)), "tail": output[-4000:]}
-    except subprocess.TimeoutExpired as exc:
-        output = exc.stdout or ""
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", errors="replace")
-        log_path.write_text(output + "\nMIT: TIMEOUT\n", encoding="utf-8")
-        return {"name": name, "status": "timeout", "exit_code": None,
+        passed = not timed_out and process.returncode == 0 and failed_checks == 0 and not script_error
+        status = "passed" if passed else ("timeout" if timed_out else "failed")
+        result = {"name": name, "status": status, "exit_code": None if timed_out else process.returncode,
+                  "duration_seconds": round(time.monotonic() - started, 2),
+                  "passed_checks": passed_checks, "failed_checks": failed_checks,
+                  "log": str(log_path.relative_to(ROOT)), "tail": output[-4000:]}
+        print(f"MIT: {status.upper()} {name} — {result['duration_seconds']}s", flush=True)
+        return result
+    except Exception as exc:
+        message = f"MIT: ERRO NO EXECUTOR {name}: {type(exc).__name__}: {exc}"
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write("\n" + message + "\n")
+        print(message, flush=True)
+        return {"name": name, "status": "failed", "exit_code": 1,
                 "duration_seconds": round(time.monotonic() - started, 2),
-                "passed_checks": len(re.findall(r"\bPASS\b", output)),
-                "failed_checks": len(re.findall(r"\bFAIL\b", output)),
-                "log": str(log_path.relative_to(ROOT)), "tail": output[-4000:]}
-
+                "passed_checks": 0, "failed_checks": 1,
+                "log": str(log_path.relative_to(ROOT)), "tail": message}
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -86,7 +135,8 @@ def main() -> int:
         [godot, "--headless", "--path", str(ROOT), "--editor", "--quit"],
         output_dir / "project-validation.log", 180))
 
-    for name, script, timeout in TESTS:
+    for index, (name, script, timeout) in enumerate(TESTS, start=1):
+        print(f"MIT: SUÍTE {index}/{len(TESTS)} — {name}", flush=True)
         results.append(run_process(
             name, [godot, "--headless", "--path", str(ROOT), "--fixed-fps", "60", "-s", script],
             output_dir / f"{name}.log", timeout))

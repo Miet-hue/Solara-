@@ -16,6 +16,7 @@ TESTS = [
     ("mit_auditor", "tests/mit_auditor_test.gd", 90),
     ("input_settings", "tests/input_settings_test.gd", 120),
     ("character_animation", "tests/character_animation_test.gd", 60),
+    ("character_asset_import", "tests/character_asset_import_test.gd", 90),
     ("tool_models", "tests/tool_models_test.gd", 60),
     ("character_tools_integration", "tests/character_tools_test.gd", 120),
     ("camera_modes", "tests/camera_modes_test.gd", 60),

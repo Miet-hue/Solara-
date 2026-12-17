@@ -63,11 +63,6 @@ var mobile_look_sensitivity := 0.004
 var camera_yaw := 0.0
 var shift_lock_enabled := false
 
-const CAMERA_THIRD := 0
-const CAMERA_FIRST := 1
-const CAMERA_SECOND := 2
-var camera_mode := CAMERA_THIRD
-
 var alive := true
 var health := MAX_HEALTH
 var stamina := MAX_STAMINA
@@ -185,32 +180,19 @@ func _mount_world_hand() -> void:
 	world_hand.position = Vector3(0.0, -0.43, -0.06)
 
 
-func cycle_camera_mode() -> void:
-	camera_mode = (camera_mode + 1) % 3
-	_apply_camera_mode()
-	var names := ["Terceira pessoa", "Primeira pessoa", "Segunda pessoa"]
-	status.emit("Câmera: " + names[camera_mode])
-
-
 func _apply_camera_mode() -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(spring_arm):
 		return
-	var first_person := camera_mode == CAMERA_FIRST
-	var second_person := camera_mode == CAMERA_SECOND
-	if is_instance_valid(character_visual):
-		character_visual.set_first_person_hidden(first_person)
-	spring_arm.spring_length = 0.06 if first_person else (4.4 if second_person else 5.2)
-	spring_arm.rotation.y = PI if second_person else 0.0
-	# Keep the first-person eye point clear of the head mesh and let the
-	# dedicated hand rig occupy the lower view; the local body is hidden below.
-	camera.position = Vector3(0.0, 0.0, -0.06) if first_person else Vector3.ZERO
-	camera.fov = 78.0 if first_person else 72.0
+	spring_arm.spring_length = 5.2
+	spring_arm.rotation.y = 0.0
+	camera.position = Vector3.ZERO
+	camera.fov = 72.0
 	if is_instance_valid(hand):
-		hand.visible = first_person
+		hand.visible = false
 	if is_instance_valid(world_hand):
-		world_hand.visible = not first_person and held != "rod"
+		world_hand.visible = held != "rod"
 	if is_instance_valid(rod):
-		rod.set_first_person(first_person)
+		rod.set_first_person(false)
 
 
 func setup_rod(m: WildlifeManager) -> void:
@@ -218,15 +200,11 @@ func setup_rod(m: WildlifeManager) -> void:
 	rod.name = "FishingRod"
 	camera.add_child(rod)
 	rod.setup(self, terrain, m)
-	hand = ToolHand.new()
-	hand.name = "FirstPersonToolHand"
-	camera.add_child(hand)
-	hand.set_first_person(true)
-	hand.set_character(character_id)
 	world_hand = ToolHand.new()
 	world_hand.name = "WorldToolHand"
 	_mount_world_hand()
 	world_hand.set_first_person(false)
+	rod.set_first_person(false)
 	_apply_camera_mode()
 
 
@@ -439,10 +417,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# The click only recaptures the mouse - don't also swing or build.
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F3:
-			cycle_camera_mode()
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE:
+		if event.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		elif event.is_action_pressed("fly_toggle") and god_mode:
 			flying = not flying
@@ -678,7 +653,7 @@ func _update_head(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if terrain == null or not is_instance_valid(camera) or camera_mode == CAMERA_FIRST:
+	if terrain == null or not is_instance_valid(camera):
 		return
 	# Camera clearance is visual-only; do not alter the player body's physics.
 	var camera_floor := terrain.sample_height(camera.global_position.x, camera.global_position.z) + 0.45

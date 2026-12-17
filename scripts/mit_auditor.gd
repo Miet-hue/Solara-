@@ -121,7 +121,7 @@ func _update_metrics() -> void:
 func _get_node_count() -> int:
 	if not is_instance_valid(_world):
 		return 0
-	var scene_tree := _world.get_tree()
+	var scene_tree: SceneTree = _world.get_tree()
 	return scene_tree.get_node_count() if scene_tree != null else 0
 
 

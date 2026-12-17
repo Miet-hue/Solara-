@@ -214,7 +214,9 @@ func _land() -> void:
 
 func _process(delta: float) -> void:
 	var active := player != null and player.alive and not player.god_mode and player.held == "rod"
-	_pivot.visible = active
+	# SOLARA is third-person: keep fishing mechanics and the line/bobber,
+	# but never render the first-person rod mesh over the character view.
+	_pivot.visible = false
 	if not active:
 		if state != State.IDLE:
 			cancel()

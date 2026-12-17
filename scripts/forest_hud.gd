@@ -22,6 +22,10 @@ var net_label: Label
 var fade: ColorRect
 var inv_label: Label
 var hotbar_label: Label
+var hotbar_panel: PanelContainer
+var hotbar_slots: Array[PanelContainer] = []
+var hotbar_slot_labels: Array[Label] = []
+var _selected_slot := 0
 var crosshair: Label
 var side_panel: PanelContainer
 var side_label: Label
@@ -207,6 +211,7 @@ func _ready() -> void:
 	add_child(net_label)
 
 	_build_vitals()
+	_build_hotbar()
 	_build_game_over()
 
 	fade = ColorRect.new()
@@ -267,10 +272,9 @@ func _build_vitals() -> void:
 	_outline(inv_label)
 	box.add_child(inv_label)
 
+	# Inventory summary remains in the status panel; the equipment bar is
+	# rendered separately at the bottom centre for clear in-world visibility.
 	hotbar_label = Label.new()
-	hotbar_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
-	hotbar_label.add_theme_font_size_override("font_size", 12)
-	_outline(hotbar_label)
 	box.add_child(hotbar_label)
 
 	bag_label = Label.new()
@@ -284,6 +288,62 @@ func _build_vitals() -> void:
 	status_label.add_theme_font_size_override("font_size", 12)
 	_outline(status_label)
 	box.add_child(status_label)
+
+
+func _build_hotbar() -> void:
+	hotbar_panel = PanelContainer.new()
+	hotbar_panel.name = "FiveSlotHotbar"
+	hotbar_panel.anchor_left = 0.5
+	hotbar_panel.anchor_right = 0.5
+	hotbar_panel.anchor_top = 1.0
+	hotbar_panel.anchor_bottom = 1.0
+	hotbar_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hotbar_panel.offset_left = -205
+	hotbar_panel.offset_right = 205
+	hotbar_panel.offset_top = -78
+	hotbar_panel.offset_bottom = -12
+	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hotbar_panel.add_theme_stylebox_override("panel", _bg(0.58))
+	add_child(hotbar_panel)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 7)
+	hotbar_panel.add_child(row)
+	for i in 5:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(72, 54)
+		slot.add_theme_stylebox_override("panel", _hotbar_style(i == _selected_slot))
+		row.add_child(slot)
+		var label := Label.new()
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
+		_outline(label)
+		slot.add_child(label)
+		hotbar_slots.append(slot)
+		hotbar_slot_labels.append(label)
+
+
+func _hotbar_style(selected: bool) -> StyleBoxFlat:
+	var style := _bg(0.72 if selected else 0.38)
+	style.set_border_width_all(2 if selected else 1)
+	style.border_color = Color(0.96, 0.76, 0.30, 0.95) if selected else Color(0.75, 0.79, 0.82, 0.55)
+	style.set_corner_radius_all(7)
+	return style
+
+
+func _update_hotbar(items: Array, selected_item: String) -> void:
+	_selected_slot = items.find(selected_item)
+	for i in 5:
+		var item := String(items[i]) if i < items.size() else ""
+		var display := Items.label(item) if item != "" else "Vazio"
+		if item != "" and Items.TOOLS.has(item):
+			display = Items.TOOLS[item].label
+		hotbar_slot_labels[i].text = "%d\n%s" % [i + 1, display]
+		hotbar_slots[i].add_theme_stylebox_override("panel", _hotbar_style(i == _selected_slot))
 
 
 func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
@@ -390,6 +450,7 @@ func _apply_hud_mode() -> void:
 	hint_label.visible = hud_mode == 0
 	stats_panel.visible = hud_mode != 2
 	vitals_panel.visible = hud_mode != 2 and _survival
+	hotbar_panel.visible = hud_mode != 2 and _survival
 
 
 func toast(text: String) -> void:
@@ -443,6 +504,7 @@ func set_vitals(p: PlayerController) -> void:
 			name = "%s (%d)" % [item, p.tools[item]]
 		slots.append(("[%d %s]" if item == p.held else " %d %s ") % [i + 1, name])
 	hotbar_label.text = " ".join(slots)
+	_update_hotbar(bar, p.held)
 
 	var food := []
 	for k in Items.FOOD:

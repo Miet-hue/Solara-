@@ -73,6 +73,8 @@ var rod: FishingRod
 var hand: ToolHand
 var world_hand: ToolHand
 var pitch := 0.0
+var mobile_move := Vector2.ZERO
+var mobile_look_sensitivity := 0.004
 
 const CAMERA_THIRD := 0
 const CAMERA_FIRST := 1
@@ -126,6 +128,7 @@ const HEAD_CROUCH := 1.0
 
 func _ready() -> void:
 	InputSettings.ensure_actions()
+	mobile_look_sensitivity = InputSettings.mobile_look_sensitivity()
 	add_to_group("players")
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -147,6 +150,9 @@ func _ready() -> void:
 	spring_arm.spring_length = 5.2
 	spring_arm.margin = 0.25
 	spring_arm.collision_mask = 1
+	var camera_clearance := SphereShape3D.new()
+	camera_clearance.radius = 0.28
+	spring_arm.shape = camera_clearance
 	head.add_child(spring_arm)
 
 	camera = Camera3D.new()
@@ -478,9 +484,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _wish_dir() -> Vector3:
-	# Input.get_vector handles keyboard, remapped keys and analog gamepads.
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	input = (input + mobile_move).limit_length(1.0)
 	return Vector3(input.x, 0.0, input.y).normalized()
+
+
+func set_mobile_move(value: Vector2) -> void:
+	mobile_move = value.limit_length(1.0)
+
+
+func apply_mobile_look(delta: Vector2) -> void:
+	if not alive or camera_mode == CAMERA_FIRST and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return
+	rotate_y(-delta.x * mobile_look_sensitivity)
+	pitch = clampf(pitch - delta.y * mobile_look_sensitivity, -1.25, 1.25)
+	head.rotation.x = pitch
 
 
 func _physics_process(delta: float) -> void:
@@ -542,6 +560,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	move_and_slide()
+	if terrain != null and not flying:
+		var ground_y := terrain.sample_height(global_position.x, global_position.z)
+		if global_position.y < ground_y + 0.02 and not swimming:
+			global_position.y = ground_y + 0.02
+			velocity.y = maxf(velocity.y, 0.0)
 	_vitals(delta, fast and swimming and moving)
 	_update_character_visual()
 	_update_head(delta)
@@ -668,6 +691,14 @@ func _update_head(delta: float) -> void:
 	_head_y = lerpf(_head_y, want, clampf(delta * 10.0, 0.0, 1.0))
 	head.position.y = _head_y
 	_apply_shake(delta)
+
+
+func _process(_delta: float) -> void:
+	if terrain == null or not is_instance_valid(camera) or camera_mode == CAMERA_FIRST:
+		return
+	var camera_floor := terrain.sample_height(camera.global_position.x, camera.global_position.z) + 0.45
+	if camera.global_position.y < camera_floor:
+		camera.global_position.y = camera_floor
 
 
 func _apply_shake(delta: float) -> void:

@@ -209,9 +209,12 @@ func _on_join() -> void:
 func _build_controls_panel() -> void:
 	_controls_panel = PanelContainer.new()
 	_controls_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_controls_panel.position = Vector2(-230, -260)
-	_controls_panel.size = Vector2(460, 520)
-	_controls_panel.custom_minimum_size = Vector2(460, 520)
+	_controls_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_controls_panel.offset_left = -minf(230.0, get_viewport_rect().size.x * 0.44)
+	_controls_panel.offset_right = minf(230.0, get_viewport_rect().size.x * 0.44)
+	_controls_panel.offset_top = -minf(260.0, get_viewport_rect().size.y * 0.44)
+	_controls_panel.offset_bottom = minf(260.0, get_viewport_rect().size.y * 0.44)
+	_controls_panel.custom_minimum_size = Vector2(0, 0)
 	_controls_panel.visible = false
 	add_child(_controls_panel)
 
@@ -219,7 +222,7 @@ func _build_controls_panel() -> void:
 	outer.add_theme_constant_override("separation", 8)
 	_controls_panel.add_child(outer)
 	var heading := Label.new()
-	heading.text = "CONTROLES — pressione uma tecla para alterar"
+	heading.text = "CONFIGURAÇÕES — ajuste pelo toque ou teclado"
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(heading)
 
@@ -243,7 +246,16 @@ func _build_controls_panel() -> void:
 		row.add_child(button)
 		_control_buttons[action] = button
 
-	outer.add_child(_button("Restaurar padrões", _reset_controls))
+	var sensitivity_label := _caption("Sensibilidade da câmera (celular)")
+	outer.add_child(sensitivity_label)
+	var sensitivity := HSlider.new()
+	sensitivity.min_value = 0.0015
+	sensitivity.max_value = 0.009
+	sensitivity.step = 0.0005
+	sensitivity.value = InputSettings.mobile_look_sensitivity()
+	sensitivity.value_changed.connect(func(value: float) -> void: InputSettings.set_mobile_look_sensitivity(value))
+	outer.add_child(sensitivity)
+	outer.add_child(_button("Restaurar teclas padrão", _reset_controls))
 	outer.add_child(_button("Voltar ao menu", _close_controls))
 
 

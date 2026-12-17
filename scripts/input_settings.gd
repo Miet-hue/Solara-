@@ -25,6 +25,19 @@ const ACTIONS := {
 
 static var _initialized := false
 
+static func mobile_look_sensitivity() -> float:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		return clampf(float(config.get_value("mobile", "look_sensitivity", 0.004)), 0.0015, 0.009)
+	return 0.004
+
+
+static func set_mobile_look_sensitivity(value: float) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("mobile", "look_sensitivity", clampf(value, 0.0015, 0.009))
+	config.save(SETTINGS_PATH)
+
 
 static func ensure_actions() -> void:
 	if _initialized:

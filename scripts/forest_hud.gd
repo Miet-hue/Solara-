@@ -23,6 +23,17 @@ var fade: ColorRect
 var inv_label: Label
 var hotbar_label: Label
 signal hotbar_select_requested(slot_index: int)
+signal mobile_move_changed(value: Vector2)
+signal mobile_look_delta(value: Vector2)
+signal mobile_action_requested
+
+var _move_touch := -1
+var _look_touch := -1
+var _mobile_move := Vector2.ZERO
+var _joystick_base: Panel
+var _joystick_knob: Panel
+var _mobile_action_button: Button
+var _mobile_controls: Array[Control] = []
 
 var hotbar_panel: PanelContainer
 var hotbar_slots: Array[Button] = []
@@ -221,6 +232,7 @@ func _ready() -> void:
 	_build_hotbar()
 	_build_hud_toggle()
 	_build_backpack()
+	_build_mobile_controls()
 	_build_game_over()
 
 	fade = ColorRect.new()
@@ -359,6 +371,138 @@ func _build_hud_toggle() -> void:
 	add_child(hud_toggle_button)
 
 
+
+## Touch controls are built at runtime so the same scene works on desktop and Android.
+func _build_mobile_controls() -> void:
+	var mobile := OS.has_feature("android") or OS.has_feature("ios")
+	if not mobile:
+		return
+	_joystick_base = Panel.new()
+	_joystick_base.name = "VirtualJoystick"
+	_joystick_base.anchor_top = 1.0
+	_joystick_base.anchor_bottom = 1.0
+	_joystick_base.offset_left = 24
+	_joystick_base.offset_right = 164
+	_joystick_base.offset_top = -174
+	_joystick_base.offset_bottom = -34
+	_joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joystick_base.add_theme_stylebox_override("panel", _touch_disc(Color(0.12, 0.18, 0.20, 0.62)))
+	add_child(_joystick_base)
+	_mobile_controls.append(_joystick_base)
+
+	_joystick_knob = Panel.new()
+	_joystick_knob.name = "VirtualJoystickKnob"
+	_joystick_knob.position = Vector2(44, 44)
+	_joystick_knob.size = Vector2(52, 52)
+	_joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joystick_knob.add_theme_stylebox_override("panel", _touch_disc(Color(0.78, 0.84, 0.76, 0.82)))
+	_joystick_base.add_child(_joystick_knob)
+
+	_mobile_action_button = _make_touch_button("AÇÃO", Vector2(-104, -132), Vector2(86, 86))
+	_mobile_action_button.name = "MobileAction"
+	_mobile_action_button.pressed.connect(func() -> void: mobile_action_requested.emit())
+	var jump := _make_touch_button("PULAR", Vector2(-205, -205), Vector2(78, 62))
+	jump.name = "MobileJump"
+	jump.button_down.connect(func() -> void: Input.action_press("jump"))
+	jump.button_up.connect(func() -> void: Input.action_release("jump"))
+	var crouch := _make_touch_button("AGACHAR", Vector2(-104, -225), Vector2(86, 62))
+	crouch.name = "MobileCrouch"
+	crouch.button_down.connect(func() -> void: Input.action_press("crouch"))
+	crouch.button_up.connect(func() -> void: Input.action_release("crouch"))
+	var sprint := _make_touch_button("CORRER", Vector2(-205, -132), Vector2(86, 62))
+	sprint.name = "MobileSprint"
+	sprint.button_down.connect(func() -> void: Input.action_press("sprint"))
+	sprint.button_up.connect(func() -> void: Input.action_release("sprint"))
+	var bag := _make_touch_button("MOCHILA", Vector2(-104, -304), Vector2(86, 54))
+	bag.name = "MobileBackpack"
+	bag.pressed.connect(toggle_backpack)
+	var camera_button := _make_touch_button("CÂMERA", Vector2(-205, -304), Vector2(86, 54))
+	camera_button.name = "MobileCameraMode"
+	camera_button.pressed.connect(func() -> void: mobile_camera_requested.emit())
+	for control in [jump, crouch, sprint, bag, camera_button]:
+		_mobile_controls.append(control)
+
+
+signal mobile_camera_requested
+
+
+func _touch_disc(col: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = col
+	style.set_corner_radius_all(70)
+	style.set_border_width_all(2)
+	style.border_color = Color(0.9, 0.94, 0.9, 0.55)
+	return style
+
+
+func _make_touch_button(caption: String, bottom_right: Vector2, button_size: Vector2) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = bottom_right.x
+	button.offset_right = bottom_right.x + button_size.x
+	button.offset_top = bottom_right.y
+	button.offset_bottom = bottom_right.y + button_size.y
+	button.custom_minimum_size = button_size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_stylebox_override("normal", _touch_disc(Color(0.08, 0.12, 0.14, 0.78)))
+	button.add_theme_stylebox_override("pressed", _touch_disc(Color(0.35, 0.48, 0.32, 0.92)))
+	add_child(button)
+	return button
+
+
+func _input(event: InputEvent) -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0 or _joystick_base == null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if event.position.x < viewport_size.x * 0.43 and event.position.y > viewport_size.y * 0.38 and _move_touch == -1:
+				_move_touch = event.index
+				_update_virtual_stick(event.position, viewport_size)
+			elif event.position.x > viewport_size.x * 0.43 and event.position.x < viewport_size.x * 0.78 and event.position.y < viewport_size.y * 0.78 and _look_touch == -1:
+				_look_touch = event.index
+		else:
+			if event.index == _move_touch:
+				_move_touch = -1
+				_mobile_move = Vector2.ZERO
+				_joystick_knob.position = Vector2(44, 44)
+				mobile_move_changed.emit(Vector2.ZERO)
+			if event.index == _look_touch:
+				_look_touch = -1
+	elif event is InputEventScreenDrag:
+		if event.index == _move_touch:
+			_update_virtual_stick(event.position, viewport_size)
+		elif event.index == _look_touch:
+			mobile_look_delta.emit(event.relative)
+
+
+func _update_virtual_stick(point: Vector2, viewport_size: Vector2) -> void:
+	var center := Vector2(94.0, viewport_size.y - 104.0)
+	var delta := point - center
+	var radius := 58.0
+	if delta.length() > radius:
+		delta = delta.normalized() * radius
+	_mobile_move = delta / radius
+	_joystick_knob.position = Vector2(44, 44) + delta * (44.0 / radius)
+	mobile_move_changed.emit(_mobile_move)
+
+
+func set_mobile_action_label(item: String) -> void:
+	if not is_instance_valid(_mobile_action_button):
+		return
+	match item:
+		"axe": _mobile_action_button.text = "MACHADO"
+		"pickaxe": _mobile_action_button.text = "PICARETA"
+		"rod": _mobile_action_button.text = "SOCO"
+		_: _mobile_action_button.text = "ATACAR"
+
+
+
 func _hotbar_style(selected: bool) -> StyleBoxFlat:
 	var style := _bg(0.72 if selected else 0.38)
 	style.set_border_width_all(2 if selected else 1)
@@ -374,6 +518,7 @@ func _update_hotbar(items: Array, selected_item: String) -> void:
 			break
 		_hotbar_items.append(String(item))
 	_selected_slot = _hotbar_items.find(selected_item)
+	set_mobile_action_label(selected_item)
 	for i in 5:
 		var item := _hotbar_items[i] if i < _hotbar_items.size() else ""
 		var display := Items.label(item) if item != "" else "Vazio"
@@ -593,6 +738,8 @@ func _apply_hud_mode() -> void:
 	toast_label.visible = hud_visible
 	hud_toggle_button.visible = true
 	hud_toggle_button.text = "HUD ON" if hud_visible else "HUD OFF"
+	for control in _mobile_controls:
+		control.visible = hud_visible
 	if not hud_visible:
 		backpack_open = false
 		backpack_panel.visible = false

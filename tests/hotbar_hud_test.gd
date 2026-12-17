@@ -10,6 +10,10 @@ func _initialize() -> void:
 	root.add_child(hud)
 	await process_frame
 	_check(hud.hotbar_slots.size() == 5, "five interactive hotbar slots are created")
+	_check(hud.has_signal("mobile_move_changed"), "mobile virtual joystick publishes movement")
+	_check(hud.has_signal("mobile_look_delta"), "mobile camera drag publishes look input")
+	_check(hud.has_signal("mobile_action_requested"), "single contextual action button is available")
+	_check(hud.has_signal("mobile_camera_requested"), "camera mode can be changed by touch")
 	hud._update_hotbar(["rod", "axe", "pickaxe", "rock", "bandage", "knife"], "axe")
 	_check(hud._hotbar_items.size() == 5, "hotbar never exposes more than five quick slots")
 	_check(hud._selected_slot == 1, "currently equipped item is highlighted")

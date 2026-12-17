@@ -138,6 +138,10 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.hotbar_select_requested.connect(_on_hotbar_select_requested)
+	hud.mobile_move_changed.connect(player.set_mobile_move)
+	hud.mobile_look_delta.connect(player.apply_mobile_look)
+	hud.mobile_action_requested.connect(_on_mobile_action_requested)
+	hud.mobile_camera_requested.connect(player.cycle_camera_mode)
 
 	capeta = CapetaAuditor.new()
 	capeta.name = "CAPETA"
@@ -638,6 +642,15 @@ const FUEL_BRANCH := 120.0
 const FUEL_LOG := 300.0
 
 
+func _on_mobile_action_requested() -> void:
+	if game_over or craft_open or not player.alive:
+		return
+	if build.active:
+		_place_piece()
+	else:
+		_use_tool()
+
+
 func _on_hotbar_select_requested(slot_index: int) -> void:
 	if game_over or craft_open or build.active or not player.alive:
 		return
@@ -897,6 +910,12 @@ func _use_tool() -> void:
 	var v := _view()
 	var held := player.held
 	if held == "rod":
+		_use_cd = ROCK_COOLDOWN
+		player.hand.swing()
+		player.play_tool_action("punch")
+		var unarmed_target := _melee_target(v[0], v[1], 2.0)
+		if unarmed_target != null:
+			_hit(unarmed_target, ROCK_DAMAGE)
 		return
 	if held == "rock":
 		_use_cd = ROCK_COOLDOWN

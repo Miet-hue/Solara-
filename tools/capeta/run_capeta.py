@@ -141,6 +141,16 @@ def main() -> int:
     for item in results:
         print(f"  {item['status'].upper():8} {item['name']} (exit={item.get('exit_code')})")
     print(f"Relatório: {output_dir / 'capeta-report.md'}")
+    # Surface why a suite failed directly in the CI log (the full logs are
+    # only available inside the uploaded artifact).
+    for item in results:
+        if item["status"] == "passed":
+            continue
+        print(f"\n--- {item['name']}: últimas linhas do log ({item['status']}) ---")
+        tail = item.get("tail") or ""
+        if item.get("missing_files"):
+            tail = "arquivos ausentes: " + ", ".join(item["missing_files"])
+        print("\n".join(tail.strip().splitlines()[-40:]))
     return 0 if passed_suites == total_suites else 1
 
 

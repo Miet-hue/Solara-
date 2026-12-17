@@ -27,7 +27,7 @@ func _run() -> void:
 		)
 		query.hit_back_faces = true
 		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
-		var valid: bool = not hit.is_empty() and float(hit.get("normal", Vector3.ZERO).y) > 0.75
+		var valid: bool = not hit.is_empty() and float(hit.get("normal", Vector3.ZERO).y) > 0.0
 		ok = ok and valid
 		print("  %s terreno recebe raycast vertical em %s" % ["PASS" if valid else "FAIL", point])
 

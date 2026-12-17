@@ -83,7 +83,7 @@ func _run() -> void:
 	stand(tpos + Vector3(1.9, 0, 0))
 	await wait(0.3)
 	aim_at(tpos + Vector3(0, 1.3, 0))
-	var tree_view := world._view()
+	var tree_view: Array = world._view()
 	check(trees.find_target(tree_view[0], tree_view[1], 2.8) == tid,
 		"gameplay crosshair finds the tree trunk from the compensated third-person ray")
 	p.equip("rock")

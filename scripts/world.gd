@@ -887,6 +887,7 @@ func _use_tool() -> void:
 	var stats: Dictionary = Items.TOOLS[held]
 	_use_cd = float(stats.cooldown)
 	player.hand.swing()
+	player.play_tool_action(held)
 
 	if held == "bow":
 		if int(player.inv.arrow) <= 0:

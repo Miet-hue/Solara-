@@ -8,6 +8,8 @@ var _pivot: Node3D
 var _items := {}
 var _swing := -1.0
 var _held := ""
+var _arms: Node3D
+var _first_person := true
 
 const SWING_TIME := 0.38
 const REST := Vector3(-0.15, 0.35, 0.0)
@@ -22,6 +24,7 @@ func _ready() -> void:
 	_pivot.rotation = REST
 	_pivot.scale = Vector3.ONE * 0.72
 	add_child(_pivot)
+	_build_first_person_arms()
 
 	var wood := CritterBuilder.material(Color(0.45, 0.32, 0.19), 0.8)
 	var stone := CritterBuilder.material(Color(0.42, 0.42, 0.40), 0.95)
@@ -69,6 +72,45 @@ func _ready() -> void:
 	_stick(bow, Vector3(0, 0.56, 0.0), Vector3(0, -0.56, 0.0), 0.003, lashing)
 
 	show_item("")
+
+
+func _build_first_person_arms() -> void:
+	_arms = Node3D.new()
+	_arms.name = "FirstPersonArms"
+	add_child(_arms)
+	var sleeve := CritterBuilder.material(Color(0.13, 0.34, 0.57), 0.8)
+	var skin := CritterBuilder.material(Color(0.67, 0.43, 0.29), 0.85)
+	for side in [-1.0, 1.0]:
+		var upper := MeshInstance3D.new()
+		var upper_mesh := CapsuleMesh.new()
+		upper_mesh.radius = 0.105
+		upper_mesh.height = 0.48
+		upper.mesh = upper_mesh
+		upper.material_override = sleeve
+		upper.position = Vector3(side * 0.34, -0.48, -0.43)
+		upper.rotation.z = side * -0.42
+		upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arms.add_child(upper)
+		var forearm := MeshInstance3D.new()
+		var forearm_mesh := CapsuleMesh.new()
+		forearm_mesh.radius = 0.075
+		forearm_mesh.height = 0.40
+		forearm.mesh = forearm_mesh
+		forearm.material_override = skin
+		forearm.position = Vector3(side * 0.23, -0.29, -0.63)
+		forearm.rotation.z = side * -0.24
+		forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arms.add_child(forearm)
+
+
+func set_first_person(enabled: bool) -> void:
+	_first_person = enabled
+	if is_instance_valid(_arms):
+		_arms.visible = enabled
+	if is_instance_valid(_pivot):
+		_pivot.position = Vector3(0.40, -0.42, -0.62) if enabled else Vector3(0.0, -0.28, -0.04)
+		_pivot.scale = Vector3.ONE * (0.72 if enabled else 0.42)
+		_pivot.rotation = _rest()
 
 
 func _item(key: String) -> Node3D:

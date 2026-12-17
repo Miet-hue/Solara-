@@ -57,6 +57,10 @@ func set_look_pitch(value: float) -> void:
 		_head.rotation.x = clampf(value, -0.65, 0.65)
 
 
+func get_tool_mount() -> Node3D:
+	return _elbow_r
+
+
 func set_motion(
 	speed: float,
 	grounded: bool,

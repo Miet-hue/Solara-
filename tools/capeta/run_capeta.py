@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = [
     ("input_settings", "tests/input_settings_test.gd", 120),
     ("character_animation", "tests/character_animation_test.gd", 60),
+    ("camera_modes", "tests/camera_modes_test.gd", 60),
     ("build", "tests/build_test.gd", 360),
     ("loot", "tests/loot_test.gd", 360),
     ("backpack", "tests/backpack_test.gd", 120),

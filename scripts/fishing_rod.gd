@@ -25,6 +25,7 @@ const ROD_LENGTH := 1.3
 ## Set by the world so a catch can be confirmed by the host when online.
 var catch_handler: Callable
 var player: PlayerController
+var first_person := false
 var terrain: ForestTerrain
 var manager: WildlifeManager
 
@@ -126,6 +127,16 @@ func _build() -> void:
 	add_child(_line_inst)
 
 
+func set_first_person(enabled: bool) -> void:
+	first_person = enabled
+	if not is_instance_valid(_pivot):
+		return
+	_pivot.top_level = not enabled
+	if enabled:
+		_pivot.position = Vector3(0.30, -0.34, -0.42)
+		_pivot.rotation = Vector3(-(PI * 0.5 - 0.45), 0.12, 0.0)
+
+
 func _tip() -> Vector3:
 	return _pivot.global_transform * Vector3(0, ROD_LENGTH, 0)
 
@@ -214,13 +225,14 @@ func _land() -> void:
 
 func _process(delta: float) -> void:
 	var active := player != null and player.alive and not player.god_mode and player.held == "rod"
-	# SOLARA is third-person: keep fishing mechanics and the line/bobber,
-	# but never render the first-person rod mesh over the character view.
-	_pivot.visible = false
+	_pivot.visible = active
 	if not active:
 		if state != State.IDLE:
 			cancel()
 		return
+	if not first_person and is_instance_valid(player.character_visual):
+		var mount: Node3D = player.character_visual.get_tool_mount()
+		_pivot.global_transform = mount.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.30, -0.08)) * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-65.0)), Vector3.ZERO)
 
 	var bend := 0.0
 	match state:

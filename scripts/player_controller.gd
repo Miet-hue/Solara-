@@ -71,7 +71,13 @@ var character_visual: SolaraCharacterVisual
 var character_id := "levy"
 var rod: FishingRod
 var hand: ToolHand
+var world_hand: ToolHand
 var pitch := 0.0
+
+const CAMERA_THIRD := 0
+const CAMERA_FIRST := 1
+const CAMERA_SECOND := 2
+var camera_mode := CAMERA_THIRD
 
 var alive := true
 var health := MAX_HEALTH
@@ -167,14 +173,46 @@ func set_character(id: String) -> void:
 		character_visual.configure(character_id)
 
 
+func cycle_camera_mode() -> void:
+	camera_mode = (camera_mode + 1) % 3
+	_apply_camera_mode()
+	var names := ["Terceira pessoa", "Primeira pessoa", "Segunda pessoa"]
+	status.emit("Câmera: " + names[camera_mode])
+
+
+func _apply_camera_mode() -> void:
+	if not is_instance_valid(camera) or not is_instance_valid(spring_arm):
+		return
+	var first_person := camera_mode == CAMERA_FIRST
+	var second_person := camera_mode == CAMERA_SECOND
+	character_visual.visible = not first_person
+	spring_arm.spring_length = 0.06 if first_person else (4.4 if second_person else 5.2)
+	spring_arm.rotation.y = PI if second_person else 0.0
+	camera.position = Vector3.ZERO
+	camera.fov = 78.0 if first_person else 72.0
+	if is_instance_valid(hand):
+		hand.visible = first_person
+	if is_instance_valid(world_hand):
+		world_hand.visible = not first_person and held != "rod"
+	if is_instance_valid(rod):
+		rod.set_first_person(first_person)
+
+
 func setup_rod(m: WildlifeManager) -> void:
 	rod = FishingRod.new()
 	rod.name = "FishingRod"
 	camera.add_child(rod)
 	rod.setup(self, terrain, m)
 	hand = ToolHand.new()
-	hand.name = "ToolHand"
+	hand.name = "FirstPersonToolHand"
 	camera.add_child(hand)
+	hand.set_first_person(true)
+	world_hand = ToolHand.new()
+	world_hand.name = "WorldToolHand"
+	character_visual.get_tool_mount().add_child(world_hand)
+	world_hand.set_first_person(false)
+	world_hand.position = Vector3(0.0, -0.43, -0.06)
+	_apply_camera_mode()
 
 
 ## Switch the held tool, if the player actually has it.
@@ -193,7 +231,11 @@ func equip(item: String) -> bool:
 	if held == "rod" and rod != null:
 		rod.cancel()
 	held = item
-	hand.show_item(item if item != "rod" else "")
+	if is_instance_valid(hand):
+		hand.show_item(item if item != "rod" else "")
+	if is_instance_valid(world_hand):
+		world_hand.show_item(item if item != "rod" else "")
+	_apply_camera_mode()
 	return true
 
 
@@ -368,7 +410,11 @@ func respawn_at(pos: Vector3) -> void:
 	tools["axe"] = int(Items.TOOLS["axe"].uses)
 	tools["pickaxe"] = int(Items.TOOLS["pickaxe"].uses)
 	held = "axe"
-	hand.show_item("axe")
+	if is_instance_valid(hand):
+		hand.show_item("axe")
+	if is_instance_valid(world_hand):
+		world_hand.show_item("axe")
+	_apply_camera_mode()
 	death_cause = ""
 	_death_t = 0.0
 	pitch = 0.0
@@ -404,7 +450,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			# The click only recaptures the mouse - don't also swing or build.
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
+		if event.keycode == KEY_F3:
+			cycle_camera_mode()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		elif event.is_action_pressed("fly_toggle") and god_mode:
 			flying = not flying

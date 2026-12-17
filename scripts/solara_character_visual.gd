@@ -27,6 +27,11 @@ var _grounded := true
 var _crouching := false
 var _swimming := false
 var _dead := false
+var _sprinting := false
+var _vertical_speed := 0.0
+var _action := ""
+var _action_t := 0.0
+const ACTION_DURATION := 0.62
 var _skin: StandardMaterial3D
 var _shirt: StandardMaterial3D
 var _pants: StandardMaterial3D
@@ -52,12 +57,30 @@ func set_look_pitch(value: float) -> void:
 		_head.rotation.x = clampf(value, -0.65, 0.65)
 
 
-func set_motion(speed: float, grounded: bool, crouching: bool, swimming: bool, dead: bool = false) -> void:
-	_speed = clampf(speed / 6.0, 0.0, 1.5)
+func set_motion(
+	speed: float,
+	grounded: bool,
+	crouching: bool,
+	swimming: bool,
+	dead: bool = false,
+	sprinting: bool = false,
+	vertical_speed: float = 0.0
+) -> void:
+	_speed = clampf(speed / 7.5, 0.0, 1.25)
 	_grounded = grounded
 	_crouching = crouching
 	_swimming = swimming
 	_dead = dead
+	_sprinting = sprinting and speed > 0.5
+	_vertical_speed = vertical_speed
+
+
+## Trigger a short, readable upper-body action without creating per-frame nodes.
+func play_action(action: String) -> void:
+	if action.is_empty():
+		return
+	_action = action
+	_action_t = 0.0
 
 
 func _build() -> void:
@@ -163,23 +186,82 @@ func _make_leg(side: float) -> Node3D:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_rig):
 		return
-	_time += delta * (5.8 + _speed * 2.0)
-	var stride := sin(_time) * 0.62 * _speed if _grounded and not _swimming else 0.0
-	var arm_stride := -stride * 0.72
-	if _swimming:
+	_time += delta * lerpf(4.8, 10.0, _speed)
+	if _action != "":
+		_action_t += delta
+		if _action_t >= ACTION_DURATION:
+			_action = ""
+			_action_t = 0.0
+
+	var stride := 0.0
+	var arm_stride := 0.0
+	if _grounded and not _swimming and not _crouching:
+		var gait_amplitude := 0.78 if _sprinting else 0.55
+		stride = sin(_time) * gait_amplitude * _speed
+		arm_stride = -stride * (0.82 if _sprinting else 0.72)
+	elif _swimming:
 		stride = sin(_time) * 0.18
 		arm_stride = sin(_time) * 0.30
-	var blend := clampf(delta * 12.0, 0.0, 1.0)
-	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, stride, blend)
-	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -stride, blend)
-	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_stride, blend)
-	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -arm_stride, blend)
-	_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, maxf(0.0, -stride) * 0.35, blend)
-	_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, maxf(0.0, stride) * 0.35, blend)
-	_knee_l.rotation.x = lerpf(_knee_l.rotation.x, maxf(0.0, -stride) * 0.75, blend)
-	_knee_r.rotation.x = lerpf(_knee_r.rotation.x, maxf(0.0, stride) * 0.75, blend)
+
+	var leg_l_target := stride
+	var leg_r_target := -stride
+	var knee_l_target := maxf(0.0, -stride) * 0.75
+	var knee_r_target := maxf(0.0, stride) * 0.75
+	var arm_l_target := arm_stride
+	var arm_r_target := -arm_stride
+	var elbow_l_target := maxf(0.0, -stride) * 0.35
+	var elbow_r_target := maxf(0.0, stride) * 0.35
+	var body_lean := -0.13 if _sprinting and _grounded else 0.0
 	var crouch_y := -0.17 if _crouching else 0.0
-	_rig.position.y = lerpf(_rig.position.y, crouch_y + (absf(sin(_time * 2.0)) * 0.035 * _speed if _grounded else 0.0), blend)
+
+	if _crouching:
+		leg_l_target = 0.52
+		leg_r_target = 0.52
+		knee_l_target = -0.92
+		knee_r_target = -0.92
+		arm_l_target = -0.22
+		arm_r_target = -0.22
+		body_lean = 0.16
+	elif not _grounded and not _swimming:
+		arm_l_target = -0.78
+		arm_r_target = -0.78
+		leg_l_target = 0.38 if _vertical_speed > 0.0 else -0.12
+		leg_r_target = leg_l_target
+		knee_l_target = -0.72
+		knee_r_target = -0.72
+		body_lean = -0.08
+
+	if _action == "axe" or _action == "hatchet":
+		var phase := clampf(_action_t / ACTION_DURATION, 0.0, 1.0)
+		var chop_pose := 0.0
+		if phase < 0.28:
+			chop_pose = -1.05 * (phase / 0.28)
+		elif phase < 0.62:
+			chop_pose = lerpf(-1.05, 1.30, smoothstep(0.28, 0.62, phase))
+		else:
+			chop_pose = lerpf(1.30, 0.0, smoothstep(0.62, 1.0, phase))
+		arm_r_target = chop_pose
+		elbow_r_target = 0.22 + absf(chop_pose) * 0.32
+		arm_l_target = -0.28
+		elbow_l_target = 0.18
+	elif _action != "":
+		var phase2 := clampf(_action_t / ACTION_DURATION, 0.0, 1.0)
+		var strike := sin(phase2 * PI)
+		arm_r_target = -0.65 * strike
+		arm_l_target = -0.18 * strike
+
+	var blend := clampf(delta * 13.0, 0.0, 1.0)
+	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg_l_target, blend)
+	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, leg_r_target, blend)
+	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l_target, blend)
+	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r_target, blend)
+	_elbow_l.rotation.x = lerpf(_elbow_l.rotation.x, elbow_l_target, blend)
+	_elbow_r.rotation.x = lerpf(_elbow_r.rotation.x, elbow_r_target, blend)
+	_knee_l.rotation.x = lerpf(_knee_l.rotation.x, knee_l_target, blend)
+	_knee_r.rotation.x = lerpf(_knee_r.rotation.x, knee_r_target, blend)
+	var bob := absf(sin(_time * 2.0)) * 0.035 * _speed if _grounded and not _crouching else 0.0
+	_rig.position.y = lerpf(_rig.position.y, crouch_y + bob, blend)
+	_rig.rotation.x = lerpf(_rig.rotation.x, body_lean, blend)
 	_head.rotation.x = lerpf(_head.rotation.x, -0.10 if _crouching else 0.0, blend)
 	_rig.rotation.z = lerpf(_rig.rotation.z, 1.25 if _dead else 0.0, blend)
 

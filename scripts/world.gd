@@ -871,6 +871,7 @@ func _use_tool() -> void:
 	if held == "rock":
 		_use_cd = ROCK_COOLDOWN
 		player.hand.swing()
+		player.play_tool_action(held)
 		var victim := _melee_target(v[0], v[1], 2.2)
 		if victim != null:
 			_hit(victim, ROCK_DAMAGE)

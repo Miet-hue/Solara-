@@ -592,10 +592,23 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		health = minf(health + REGEN * delta, MAX_HEALTH)
 
 
+func play_tool_action(item: String) -> void:
+	if is_instance_valid(character_visual):
+		character_visual.play_action(item)
+
+
 func _update_character_visual() -> void:
 	if character_visual == null:
 		return
-	character_visual.set_motion(Vector2(velocity.x, velocity.z).length(), is_on_floor(), crouching, swimming, not alive)
+	character_visual.set_motion(
+		Vector2(velocity.x, velocity.z).length(),
+		is_on_floor(),
+		crouching,
+		swimming,
+		not alive,
+		sprinting,
+		velocity.y
+	)
 
 
 func _update_head(delta: float) -> void:

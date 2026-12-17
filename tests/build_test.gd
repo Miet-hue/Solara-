@@ -233,6 +233,12 @@ func _run() -> void:
 	var lost := [""]
 	bear.lost_player.connect(func(r: String, _p: Node3D) -> void: lost[0] = r)
 	bear._ignore_player_t = 0.0
+	# Keep this scenario deterministic: nearby wildlife must not distract the bear
+	# from the player while the test measures the cabin wall response.
+	bear.target = p
+	bear.state = Bear.State.CHASE
+	bear._think_timer = 1000.0
+	bear._frustration = 0.0
 	var bp := center + Vector3(10, 0, 0)
 	bear.global_position = Vector3(bp.x, ter.sample_height(bp.x, bp.z), bp.z)
 	bear._ground_y = bear.global_position.y

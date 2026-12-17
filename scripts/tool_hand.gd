@@ -9,6 +9,8 @@ var _items := {}
 var _swing := -1.0
 var _held := ""
 var _arms: Node3D
+var _arm_sleeve: StandardMaterial3D
+var _arm_skin: StandardMaterial3D
 var _first_person := true
 
 const SWING_TIME := 0.38
@@ -26,11 +28,12 @@ const SPEAR_REST := Vector3(-1.35, 0.12, 0.0)
 func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.name = "HandPivot"
-	_pivot.position = FP_POS
+	_pivot.position = _base_pos()
 	_pivot.rotation = REST
-	_pivot.scale = Vector3.ONE * 0.72
+	_pivot.scale = _base_scale()
 	add_child(_pivot)
 	_build_first_person_arms()
+	_arms.visible = _first_person
 
 	var wood := CritterBuilder.material(Color(0.45, 0.32, 0.19), 0.8)
 	var stone := CritterBuilder.material(Color(0.42, 0.42, 0.40), 0.95)
@@ -143,8 +146,14 @@ func _build_first_person_arms() -> void:
 	_arms = Node3D.new()
 	_arms.name = "FirstPersonArms"
 	add_child(_arms)
-	var sleeve := CritterBuilder.material(Color(0.13, 0.34, 0.57), 0.8)
-	var skin := CritterBuilder.material(Color(0.67, 0.43, 0.29), 0.85)
+	# Own (unshared) materials so they can be recoloured per character.
+	_arm_sleeve = StandardMaterial3D.new()
+	_arm_sleeve.roughness = 0.8
+	_arm_skin = StandardMaterial3D.new()
+	_arm_skin.roughness = 0.85
+	set_character("levy")
+	var sleeve := _arm_sleeve
+	var skin := _arm_skin
 	for side in [-1.0, 1.0]:
 		var upper := MeshInstance3D.new()
 		var upper_mesh := CapsuleMesh.new()
@@ -166,6 +175,16 @@ func _build_first_person_arms() -> void:
 		forearm.rotation.z = side * -0.24
 		forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arms.add_child(forearm)
+
+
+## Match the first-person arms to the selected protagonist (same palette as
+## SolaraCharacterVisual).
+func set_character(id: String) -> void:
+	var is_isis := id.to_lower() == "isis"
+	if _arm_sleeve != null:
+		_arm_sleeve.albedo_color = Color(0.55, 0.20, 0.37) if is_isis else Color(0.13, 0.34, 0.57)
+	if _arm_skin != null:
+		_arm_skin.albedo_color = Color(0.78, 0.55, 0.40) if is_isis else Color(0.67, 0.43, 0.29)
 
 
 func set_first_person(enabled: bool) -> void:

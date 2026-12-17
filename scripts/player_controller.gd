@@ -87,6 +87,8 @@ var inv := {
 ## Tools and weapons owned, name -> remaining uses.
 var tools := {}
 var held := "rod"               # "rod", "rock", or a key of `tools`
+## Counts tool swings; its parity is networked so remote players can animate them.
+var action_serial := 0
 var fish_caught := 0
 var death_cause := ""
 
@@ -165,7 +167,22 @@ func _ready() -> void:
 func set_character(id: String) -> void:
 	character_id = "isis" if id.to_lower() == "isis" else "levy"
 	if is_instance_valid(character_visual):
+		# configure() rebuilds the whole rig, which would free the third-person
+		# tool together with the old elbow joint: detach it first, re-mount after.
+		if is_instance_valid(world_hand) and world_hand.get_parent() != null:
+			world_hand.get_parent().remove_child(world_hand)
 		character_visual.configure(character_id)
+		_mount_world_hand()
+	if is_instance_valid(hand):
+		hand.set_character(character_id)
+
+
+## Attach the third-person tool to the character's right hand joint.
+func _mount_world_hand() -> void:
+	if not is_instance_valid(world_hand) or not is_instance_valid(character_visual):
+		return
+	character_visual.get_tool_mount().add_child(world_hand)
+	world_hand.position = Vector3(0.0, -0.43, -0.06)
 
 
 func cycle_camera_mode() -> void:
@@ -205,11 +222,11 @@ func setup_rod(m: WildlifeManager) -> void:
 	hand.name = "FirstPersonToolHand"
 	camera.add_child(hand)
 	hand.set_first_person(true)
+	hand.set_character(character_id)
 	world_hand = ToolHand.new()
 	world_hand.name = "WorldToolHand"
-	character_visual.get_tool_mount().add_child(world_hand)
+	_mount_world_hand()
 	world_hand.set_first_person(false)
-	world_hand.position = Vector3(0.0, -0.43, -0.06)
 	_apply_camera_mode()
 
 
@@ -623,6 +640,7 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 
 
 func play_tool_action(item: String) -> void:
+	action_serial += 1
 	if is_instance_valid(character_visual):
 		character_visual.play_action(item)
 

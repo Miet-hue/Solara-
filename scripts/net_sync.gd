@@ -255,7 +255,11 @@ func _process(delta: float) -> void:
 	if _player_t <= 0.0:
 		_player_t = PLAYER_RATE
 		var p: PlayerController = world.player
+		# Bits 1/2/4 are the original flags. 8 = sprinting, 16 = airborne,
+		# 32 = parity of the tool-swing counter (flips on every swing).
 		var flags := (1 if p.alive else 0) | (2 if p.crouching else 0) | (4 if p.swimming else 0)
+		flags |= (8 if p.sprinting else 0) | (16 if (not p.is_on_floor() and not p.swimming) else 0)
+		flags |= (32 if (p.action_serial & 1) == 1 else 0)
 		_rpc_pstate.rpc(p.global_position, p.rotation.y, p.pitch, flags, p.noise_level(), p.scent_bonus(), p.held)
 
 	if is_host() and not peers.is_empty():

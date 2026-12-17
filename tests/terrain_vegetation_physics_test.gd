@@ -85,8 +85,18 @@ func _run() -> void:
 		Vector3(fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) - 20.0, fall_point.y), 1
 	)
 	ground_query.hit_back_faces = true
+	# The player's own capsule shares layer 1; it must not count as "ground".
+	ground_query.exclude = [player.get_rid()]
 	var ground_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ground_query)
 	var feet_y := player.global_position.y
+	print("  DIAG  player=%s analytic_y=%.3f swimming=%s flying=%s floor=%s depth=%.2f" % [
+		str(player.global_position), terrain.sample_height(fall_point.x, fall_point.y),
+		str(player.swimming), str(player.flying), str(player.is_on_floor()),
+		terrain.water_depth(fall_point.x, fall_point.y)])
+	print("  DIAG  ground_hit=%s" % str(ground_hit))
+	for i in player.get_slide_collision_count():
+		var sc := player.get_slide_collision(i)
+		print("  DIAG  slide[%d] collider=%s pos=%s normal=%s" % [i, str(sc.get_collider()), str(sc.get_position()), str(sc.get_normal())])
 	var physical_ground_y := float(ground_hit.get("position", Vector3(0.0, -9999.0, 0.0)).y)
 	var landed_on_surface := grounded and not ground_hit.is_empty() and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
 	ok = ok and landed_on_surface

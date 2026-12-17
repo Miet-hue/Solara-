@@ -128,11 +128,8 @@ func _run() -> void:
 	# Isolate this AI test from unrelated prey. In a populated world the bear
 	# may correctly prefer a nearby deer over a player; that is not a failure
 	# of player detection. Keep the player as the only available target here.
-	for animal in wl.animals.duplicate():
-		if is_instance_valid(animal):
-			animal.queue_free()
-		wl.animals.clear()
-		await wait(0.1)
+	wl.clear_animals()
+	await wait(0.1)
 	check(wl.players().has(p), "survival player is registered with wildlife AI")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5

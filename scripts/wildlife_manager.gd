@@ -343,6 +343,17 @@ func _on_bear_kill(_victim: Node3D) -> void:
 	pass
 
 
+## Remove tracked prey and their pending lifecycle entries.
+## Used when resetting a wildlife simulation, including deterministic tests.
+func clear_animals() -> void:
+	for animal in animals.duplicate():
+		if is_instance_valid(animal):
+			animal.queue_free()
+	animals.clear()
+	_corpses.clear()
+	_respawns.clear()
+
+
 func _process(delta: float) -> void:
 	if puppet_mode:
 		return
@@ -351,10 +362,13 @@ func _process(delta: float) -> void:
 	for i in range(_corpses.size() - 1, -1, -1):
 		_corpses[i][1] -= delta
 		if _corpses[i][1] <= 0.0:
-			var a: Animal = _corpses[i][0]
-			if is_instance_valid(a):
-				animals.erase(a)
-				a.queue_free()
+			# A test or a scene teardown may free an animal before its corpse
+			# timer expires. Check the Variant before assigning a typed Object.
+			var corpse_ref: Variant = _corpses[i][0]
+			if is_instance_valid(corpse_ref) and corpse_ref is Animal:
+				var corpse: Animal = corpse_ref
+				animals.erase(corpse)
+				corpse.queue_free()
 			_corpses.remove_at(i)
 
 	for i in range(_respawns.size() - 1, -1, -1):

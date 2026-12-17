@@ -1,0 +1,66 @@
+extends SceneTree
+
+## CAPETA: terrain must be raycastable from above and generated tree colliders
+## must be aligned with their visible trunks and block physical queries.
+
+var world: Node
+
+
+func _initialize() -> void:
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	await process_frame
+	await physics_frame
+	var ok := true
+	var terrain: ForestTerrain = world.terrain
+	var points := [Vector2(0.0, 0.0), Vector2(-120.0, 90.0), Vector2(120.0, 120.0)]
+	for point in points:
+		var ground_y := terrain.sample_height(point.x, point.y)
+		var query := PhysicsRayQueryParameters3D.create(
+			Vector3(point.x, ground_y + 25.0, point.y),
+			Vector3(point.x, ground_y - 15.0, point.y)
+		)
+		var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+		var valid := not hit.is_empty() and float(hit.normal.y) > 0.75
+		ok = ok and valid
+		print("  %s terreno recebe raycast vertical em %s" % ["PASS" if valid else "FAIL", point])
+
+	var trees: TreeRegistry = world.trees
+	var tree_ok := trees.count_alive() > 0
+	var checked := 0
+	for entry in trees.trees:
+		if not entry.alive:
+			continue
+		var base: Vector3 = entry.xf.origin
+		var collider: CollisionShape3D = entry.collider
+		var aligned := is_instance_valid(collider) and collider.shape is CylinderShape3D
+		aligned = aligned and absf(base.y - (terrain.sample_height(base.x, base.z) - 0.25)) < 0.02
+		tree_ok = tree_ok and aligned
+		checked += 1
+		if checked >= 20:
+			break
+	print("  %s árvores possuem collider cilíndrico alinhado ao terreno (%d verificadas)" % ["PASS" if tree_ok else "FAIL", checked])
+	ok = ok and tree_ok and checked == mini(20, trees.count_alive())
+
+	if checked > 0:
+		for entry in trees.trees:
+			if not entry.alive:
+				continue
+			var base: Vector3 = entry.xf.origin
+			var query := PhysicsRayQueryParameters3D.create(
+				base + Vector3.UP * 6.0, base - Vector3.UP * 1.0
+			)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+			var blocked := not hit.is_empty() and hit.collider == entry.collider
+			ok = ok and blocked
+			print("  %s tronco bloqueia raycast físico" % ("PASS" if blocked else "FAIL"))
+			break
+
+	world.queue_free()
+	print("  %s física do terreno e colisores da vegetação" % ("PASS" if ok else "FAIL"))
+	quit(0 if ok else 1)

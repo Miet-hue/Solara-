@@ -189,12 +189,15 @@ func _grid_indices(n: int) -> PackedInt32Array:
 		var thisrow := j * (n + 1)
 		for i in range(1, n + 1):
 			# Winding matches Godot's own PlaneMesh so back-face culling works.
+			# Winding must face upward: terrain is a one-sided concave
+			# collision surface, so downward-facing triangles can be missed by
+			# downward player/raycast queries.
 			idx[k] = prevrow + i - 1
-			idx[k + 1] = prevrow + i
-			idx[k + 2] = thisrow + i - 1
+			idx[k + 1] = thisrow + i - 1
+			idx[k + 2] = prevrow + i
 			idx[k + 3] = prevrow + i
-			idx[k + 4] = thisrow + i
-			idx[k + 5] = thisrow + i - 1
+			idx[k + 4] = thisrow + i - 1
+			idx[k + 5] = thisrow + i
 			k += 6
 	return idx
 

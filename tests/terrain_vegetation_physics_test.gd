@@ -68,6 +68,32 @@ func _run() -> void:
 			print("  %s tronco bloqueia raycast físico" % ("PASS" if blocked else "FAIL"))
 			break
 
+	# Regression: the actual player capsule must land on the terrain
+	# trimesh without analytic-height teleport correction.
+	var player: PlayerController = world.player
+	var fall_point: Vector2 = points[0]
+	player.flying = false
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(
+		fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) + 12.0, fall_point.y
+	)
+	for frame in 120:
+		await physics_frame
+	var grounded := player.is_on_floor()
+	var ground_query := PhysicsRayQueryParameters3D.create(
+		Vector3(fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) + 30.0, fall_point.y),
+		Vector3(fall_point.x, terrain.sample_height(fall_point.x, fall_point.y) - 20.0, fall_point.y), 1
+	)
+	ground_query.hit_back_faces = true
+	var ground_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ground_query)
+	var feet_y := player.global_position.y
+	var physical_ground_y := float(ground_hit.get("position", Vector3(0.0, -9999.0, 0.0)).y)
+	var landed_on_surface := grounded and not ground_hit.is_empty() and feet_y >= physical_ground_y - 0.08 and feet_y <= physical_ground_y + 0.65
+	ok = ok and landed_on_surface
+	print("  %s jogador pousa sobre o collider físico do terreno (floor=%s, delta=%.3f)" % [
+		"PASS" if landed_on_surface else "FAIL", str(grounded), feet_y - physical_ground_y
+	])
+
 	world.queue_free()
 	print("  %s física do terreno e colisores da vegetação" % ("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)

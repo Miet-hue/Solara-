@@ -111,6 +111,14 @@ func _ready() -> void:
 	InputSettings.ensure_actions()
 	mobile_look_sensitivity = InputSettings.mobile_look_sensitivity()
 	add_to_group("players")
+	# Keep the capsule grounded by the physics terrain surface. The analytic
+	# height sampler is for placement/gameplay queries, not player collision.
+	up_direction = Vector3.UP
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	floor_snap_length = 0.55
+	floor_max_angle = deg_to_rad(48.0)
+	floor_stop_on_slope = true
+	safe_margin = 0.04
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.4
@@ -533,11 +541,13 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	move_and_slide()
-	if terrain != null and not flying:
-		var ground_y := terrain.sample_height(global_position.x, global_position.z)
-		if global_position.y < ground_y + 0.02 and not swimming:
-			global_position.y = ground_y + 0.02
-			velocity.y = maxf(velocity.y, 0.0)
+	# Snap against the actual trimesh collider, never teleport the body to the
+	# analytic heightmap. The latter can differ from the lower-resolution
+	# collision mesh and push the capsule through the physical surface.
+	if not swimming and not flying and velocity.y <= 0.0 and not is_on_floor():
+		apply_floor_snap()
+	if is_on_floor() and velocity.y < 0.0:
+		velocity.y = -1.0
 	_vitals(delta, fast and swimming and moving)
 	_update_character_visual()
 	_orient_visual_to_velocity(delta)
@@ -652,6 +662,7 @@ func _update_head(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if terrain == null or not is_instance_valid(camera) or camera_mode == CAMERA_FIRST:
 		return
+	# Camera clearance is visual-only; do not alter the player body's physics.
 	var camera_floor := terrain.sample_height(camera.global_position.x, camera.global_position.z) + 0.45
 	if camera.global_position.y < camera_floor:
 		camera.global_position.y = camera_floor

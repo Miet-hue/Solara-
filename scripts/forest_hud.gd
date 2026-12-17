@@ -13,6 +13,7 @@ var prompt_label: Label
 var warning_label: Label
 var vignette: ColorRect
 var vitals_panel: PanelContainer
+var combat_vitals_panel: PanelContainer
 var bag_label: Label
 var status_label: Label
 var game_over: PanelContainer
@@ -38,6 +39,7 @@ var _mobile_controls: Array[Control] = []
 var hotbar_panel: PanelContainer
 var hotbar_slots: Array[Button] = []
 var hotbar_slot_labels: Array[Label] = []
+var hotbar_slot_icons: Array[TextureRect] = []
 var hud_toggle_button: Button
 var _hotbar_items: Array[String] = []
 var _selected_slot := 0
@@ -149,12 +151,12 @@ func _ready() -> void:
 	# Pinned to the top-right corner; grows leftward as the text gets wider.
 	var right := PanelContainer.new()
 	stats_panel = right
-	right.add_theme_stylebox_override("panel", _bg())
-	right.anchor_left = 1.0
-	right.anchor_right = 1.0
-	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right.offset_left = -16
-	right.offset_right = -16
+	right.add_theme_stylebox_override("panel", _bg(0.58))
+	right.anchor_left = 0.0
+	right.anchor_right = 0.0
+	right.grow_horizontal = Control.GROW_DIRECTION_END
+	right.offset_left = 16
+	right.offset_right = 204
 	right.offset_top = 16
 	right.offset_bottom = 16
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -266,6 +268,26 @@ func _centred_label(top: float, size: int, col: Color) -> Label:
 
 
 func _build_vitals() -> void:
+	# Combat HUD: health and stamina sit beside the F3 readout at the top-left.
+	combat_vitals_panel = PanelContainer.new()
+	combat_vitals_panel.name = "TopLeftCombatVitals"
+	combat_vitals_panel.add_theme_stylebox_override("panel", _bg(0.58))
+	combat_vitals_panel.anchor_left = 0.0
+	combat_vitals_panel.anchor_right = 0.0
+	combat_vitals_panel.offset_left = 216
+	combat_vitals_panel.offset_right = 424
+	combat_vitals_panel.offset_top = 16
+	combat_vitals_panel.offset_bottom = 78
+	combat_vitals_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(combat_vitals_panel)
+
+	var combat_box := VBoxContainer.new()
+	combat_box.add_theme_constant_override("separation", 5)
+	combat_vitals_panel.add_child(combat_box)
+	_add_compact_bar(combat_box, "health", "VIDA", Color(0.90, 0.20, 0.18))
+	_add_compact_bar(combat_box, "stamina", "ENERGIA", Color(0.96, 0.76, 0.20))
+
+	# Survival needs and inventory remain grouped at the lower-left.
 	vitals_panel = PanelContainer.new()
 	vitals_panel.add_theme_stylebox_override("panel", _bg())
 	vitals_panel.anchor_top = 1.0
@@ -280,9 +302,6 @@ func _build_vitals() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	vitals_panel.add_child(box)
-
-	_add_bar(box, "health", "HEALTH", Color(0.86, 0.22, 0.20))
-	_add_bar(box, "stamina", "STAMINA", Color(0.92, 0.78, 0.26))
 	_add_bar(box, "hunger", "FOOD", Color(0.88, 0.52, 0.20))
 	_add_bar(box, "thirst", "WATER", Color(0.30, 0.78, 0.86))
 	_add_bar(box, "warmth", "WARMTH", Color(0.35, 0.62, 0.95))
@@ -335,7 +354,7 @@ func _build_hotbar() -> void:
 	for i in 5:
 		var slot := Button.new()
 		slot.name = "HotbarSlot%d" % (i + 1)
-		slot.custom_minimum_size = Vector2(72, 54)
+		slot.custom_minimum_size = Vector2(58, 62)
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.add_theme_stylebox_override("normal", _hotbar_style(i == _selected_slot))
@@ -344,16 +363,30 @@ func _build_hotbar() -> void:
 		slot.add_theme_stylebox_override("disabled", _hotbar_style(false))
 		slot.pressed.connect(_on_hotbar_slot_pressed.bind(i))
 		row.add_child(slot)
+
+		var icon := TextureRect.new()
+		icon.name = "ItemIcon"
+		icon.position = Vector2(14, 3)
+		icon.size = Vector2(30, 30)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(icon)
+
 		var label := Label.new()
+		label.position = Vector2(1, 34)
+		label.size = Vector2(56, 24)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_font_size_override("font_size", 9)
 		label.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
 		_outline(label)
 		slot.add_child(label)
 		hotbar_slots.append(slot)
 		hotbar_slot_labels.append(label)
+		hotbar_slot_icons.append(icon)
 
 
 func _build_hud_toggle() -> void:
@@ -534,16 +567,54 @@ func _update_hotbar(items: Array, selected_item: String) -> void:
 		var display := Items.label(item) if item != "" else "Vazio"
 		if item != "" and Items.TOOLS.has(item):
 			display = String(Items.TOOLS[item].label)
-		hotbar_slot_labels[i].text = "%d\n%s" % [i + 1, display]
+		hotbar_slot_labels[i].text = "%d  %s" % [i + 1, display]
+		var icon_path := _hotbar_icon_path(item)
+		hotbar_slot_icons[i].texture = load(icon_path) as Texture2D if item != "" else null
 		var style := _hotbar_style(i == _selected_slot)
 		hotbar_slots[i].add_theme_stylebox_override("normal", style)
 		hotbar_slots[i].add_theme_stylebox_override("hover", _hotbar_style(true))
 		hotbar_slots[i].disabled = item == ""
 
 
+func _hotbar_icon_path(item: String) -> String:
+	var known := ["axe", "pickaxe", "hatchet", "knife", "spear", "bow", "rock", "bandage"]
+	if known.has(item):
+		return "res://assets/hud/icons/%s.svg" % item
+	return "res://assets/hud/icons/resource.svg"
+
+
 func _on_hotbar_slot_pressed(slot_index: int) -> void:
 	if slot_index >= 0 and slot_index < _hotbar_items.size():
 		hotbar_select_requested.emit(slot_index)
+
+
+func _add_compact_bar(parent: Control, key: String, title: String, col: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(54, 0)
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.92))
+	_outline(label)
+	row.add_child(label)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(118, 8)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	bar.value = 100.0
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.42)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	row.add_child(bar)
+	_bars[key] = [bar, fg, col]
 
 
 func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
@@ -738,6 +809,7 @@ func _apply_hud_mode() -> void:
 	hint_label.visible = hud_mode == 0
 	stats_panel.visible = hud_visible
 	vitals_panel.visible = hud_visible and _survival
+	combat_vitals_panel.visible = hud_visible and _survival
 	hotbar_panel.visible = hud_visible and _survival
 	crosshair.visible = hud_visible
 	prompt_label.visible = hud_visible and prompt_label.text != ""
@@ -764,6 +836,7 @@ func toast(text: String) -> void:
 
 func set_stats(lines: String) -> void:
 	stats_label.text = lines
+	stats_panel.visible = hud_mode != 2 and lines != ""
 
 
 func set_prompt(text: String) -> void:

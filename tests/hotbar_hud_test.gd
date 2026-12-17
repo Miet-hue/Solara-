@@ -10,6 +10,9 @@ func _initialize() -> void:
 	root.add_child(hud)
 	await process_frame
 	_check(hud.hotbar_slots.size() == 5, "five interactive hotbar slots are created")
+	_check(hud.hotbar_slot_icons.size() == 5, "each hotbar slot has a dedicated item icon")
+	_check(hud.combat_vitals_panel.position.x >= 0.0, "health and stamina HUD is anchored at the top-left beside F3")
+	_check(hud.combat_vitals_panel.get_node_or_null("VBoxContainer") != null, "top-left vitals container is created")
 	_check(hud.has_signal("mobile_move_changed"), "mobile virtual joystick publishes movement")
 	_check(hud.has_signal("mobile_look_delta"), "mobile camera drag publishes look input")
 	_check(hud.has_signal("mobile_action_requested"), "single contextual action button is available")
@@ -18,6 +21,8 @@ func _initialize() -> void:
 	_check(hud._hotbar_items.size() == 5, "hotbar never exposes more than five quick slots")
 	_check(hud._selected_slot == 1, "currently equipped item is highlighted")
 	_check(hud.hotbar_slot_labels[2].text.to_lower().contains("pickaxe"), "pickaxe appears in the hotbar")
+	_check(hud.hotbar_slot_icons[1].texture != null, "pickaxe slot loads its SVG icon")
+	_check(hud.hotbar_slot_icons[0].texture != null, "axe slot loads its SVG icon")
 	hud.hotbar_select_requested.connect(_capture_hotbar)
 	hud.hotbar_slots[2].pressed.emit()
 	_check(selected_slot == 2, "touch/click selection emits the correct slot")

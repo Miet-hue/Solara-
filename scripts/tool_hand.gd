@@ -12,6 +12,12 @@ var _arms: Node3D
 var _first_person := true
 
 const SWING_TIME := 0.38
+## Heavy tools use a longer, snappier cartoon swing (matches the body animation).
+const TOOL_SWING_TIME := 0.62
+const AXE_SCALE := 1.5
+const PICKAXE_SCALE := 1.55
+const FP_POS := Vector3(0.40, -0.42, -0.62)
+const TP_POS := Vector3(0.0, -0.28, -0.04)
 const REST := Vector3(-0.15, 0.35, 0.0)
 const BOW_REST := Vector3(0.0, 0.05, 0.12)
 const SPEAR_REST := Vector3(-1.35, 0.12, 0.0)
@@ -20,7 +26,7 @@ const SPEAR_REST := Vector3(-1.35, 0.12, 0.0)
 func _ready() -> void:
 	_pivot = Node3D.new()
 	_pivot.name = "HandPivot"
-	_pivot.position = Vector3(0.40, -0.42, -0.62)
+	_pivot.position = FP_POS
 	_pivot.rotation = REST
 	_pivot.scale = Vector3.ONE * 0.72
 	add_child(_pivot)
@@ -36,33 +42,75 @@ func _ready() -> void:
 	var rmi := _part(rock, Flora.rock(71), null, Vector3.ZERO)
 	rmi.scale = Vector3(0.11, 0.09, 0.11)
 
-	# Full-size survival axe: longer haft, reinforced socket and a broad forged blade.
-	var axe := _item("axe")
-	axe.scale = Vector3.ONE * 1.28
-	_part(axe, _cyl(0.020, 0.025, 0.78), wood, Vector3(0, 0.25, 0))
-	_part(axe, _cyl(0.026, 0.026, 0.20), dark, Vector3(0, 0.07, 0))
-	for wrap_y in [-0.015, 0.035, 0.085]:
-		_part(axe, _cyl(0.027, 0.027, 0.018), lashing, Vector3(0, wrap_y, 0))
-	_part(axe, _boxm(Vector3(0.105, 0.18, 0.12)), dark, Vector3(0.025, 0.59, 0))
-	_part(axe, _boxm(Vector3(0.265, 0.205, 0.075)), steel, Vector3(-0.105, 0.59, -0.005))
-	_part(axe, _boxm(Vector3(0.035, 0.18, 0.082)), stone, Vector3(-0.255, 0.59, -0.005))
-	_part(axe, _boxm(Vector3(0.105, 0.12, 0.11)), steel, Vector3(0.115, 0.59, 0))
-	_part(axe, _boxm(Vector3(0.075, 0.025, 0.082)), lashing, Vector3(-0.07, 0.695, -0.006))
+	# Stylised, oversized tools (original designs, chunky "toy-like" proportions):
+	# warm wooden hafts with red grip wraps, gold fittings and a bright edge.
+	var haft := CritterBuilder.material(Color(0.62, 0.38, 0.18), 0.75)
+	var haft_dark := CritterBuilder.material(Color(0.40, 0.24, 0.12), 0.8)
+	var wrap := CritterBuilder.material(Color(0.78, 0.16, 0.14), 0.7)
+	var gold := CritterBuilder.material(Color(0.95, 0.72, 0.20), 0.35)
+	var iron := CritterBuilder.material(Color(0.38, 0.44, 0.52), 0.45)
+	var bright := CritterBuilder.material(Color(0.80, 0.86, 0.92), 0.25)
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = Color(0.55, 0.95, 1.0)
+	edge.emission_enabled = true
+	edge.emission = Color(0.30, 0.85, 0.95)
+	edge.emission_energy_multiplier = 0.7
+	edge.roughness = 0.2
 
-	# Mining pickaxe: longer handle, heavy central socket and two tapered striking ends.
+	# Felling axe: wide crescent bit with flared horns, hammer poll, socket bands.
+	var axe := _item("axe")
+	axe.scale = Vector3.ONE * AXE_SCALE
+	_part(axe, _cone(0.026, 0.030, 0.80), haft, Vector3(0, 0.24, 0))
+	_part(axe, _cone(0.050, 0.044, 0.07), gold, Vector3(0, -0.17, 0))
+	_part(axe, _cone(0.036, 0.036, 0.05), haft_dark, Vector3(0, -0.215, 0))
+	for wrap_y in [-0.11, -0.05, 0.01, 0.07, 0.13]:
+		_part(axe, _cone(0.034, 0.034, 0.032), wrap, Vector3(0, wrap_y, 0))
+	_part(axe, _boxm(Vector3(0.13, 0.22, 0.15)), iron, Vector3(0, 0.60, 0))
+	for band_y in [0.50, 0.70]:
+		_part(axe, _boxm(Vector3(0.145, 0.028, 0.165)), gold, Vector3(0, band_y, 0))
+	_part(axe, _boxm(Vector3(0.20, 0.22, 0.075)), bright, Vector3(-0.16, 0.60, 0))
+	_part_rot(axe, _boxm(Vector3(0.15, 0.11, 0.075)), bright, Vector3(-0.235, 0.725, 0), 0.38)
+	_part_rot(axe, _boxm(Vector3(0.15, 0.11, 0.075)), bright, Vector3(-0.235, 0.475, 0), -0.38)
+	_part(axe, _boxm(Vector3(0.028, 0.40, 0.09)), edge, Vector3(-0.285, 0.60, 0))
+	_part(axe, _boxm(Vector3(0.11, 0.15, 0.12)), iron, Vector3(0.12, 0.60, 0))
+	_part(axe, _boxm(Vector3(0.03, 0.16, 0.13)), gold, Vector3(0.185, 0.60, 0))
+	for rivet_y in [0.66, 0.54]:
+		var rv := _part(axe, _cone(0.018, 0.018, 0.10), gold, Vector3(-0.07, rivet_y, 0))
+		rv.rotation.x = PI * 0.5
+
+	# Pickaxe: long haft, heavy socket, one curved pointed pick and one adze blade.
 	var pickaxe := _item("pickaxe")
-	pickaxe.scale = Vector3.ONE * 1.32
-	_part(pickaxe, _cyl(0.018, 0.023, 0.78), wood, Vector3(0, 0.24, 0))
-	_part(pickaxe, _cyl(0.025, 0.025, 0.19), dark, Vector3(0, 0.06, 0))
-	for wrap_y in [-0.005, 0.045, 0.095]:
-		_part(pickaxe, _cyl(0.026, 0.026, 0.018), lashing, Vector3(0, wrap_y, 0))
-	_part(pickaxe, _boxm(Vector3(0.43, 0.075, 0.09)), steel, Vector3(0, 0.61, 0))
-	_part(pickaxe, _boxm(Vector3(0.14, 0.15, 0.12)), dark, Vector3(0, 0.61, 0))
-	var pick_left := _part(pickaxe, _cyl(0.006, 0.048, 0.27), steel, Vector3(-0.32, 0.61, 0))
-	pick_left.rotation.z = PI * 0.5
-	var pick_right := _part(pickaxe, _cyl(0.006, 0.048, 0.27), steel, Vector3(0.32, 0.61, 0))
-	pick_right.rotation.z = -PI * 0.5
-	_part(pickaxe, _boxm(Vector3(0.075, 0.025, 0.095)), lashing, Vector3(0, 0.705, 0))
+	pickaxe.scale = Vector3.ONE * PICKAXE_SCALE
+	_part(pickaxe, _cone(0.024, 0.029, 0.86), haft, Vector3(0, 0.27, 0))
+	_part(pickaxe, _cone(0.050, 0.044, 0.07), gold, Vector3(0, -0.18, 0))
+	_part(pickaxe, _cone(0.036, 0.036, 0.05), haft_dark, Vector3(0, -0.225, 0))
+	for wrap_y in [-0.12, -0.06, 0.0, 0.06, 0.12]:
+		_part(pickaxe, _cone(0.033, 0.033, 0.032), wrap, Vector3(0, wrap_y, 0))
+	var hy := 0.67
+	_part(pickaxe, _boxm(Vector3(0.17, 0.19, 0.15)), iron, Vector3(0, hy, 0))
+	for band_y in [hy - 0.10, hy + 0.10]:
+		_part(pickaxe, _boxm(Vector3(0.185, 0.028, 0.165)), gold, Vector3(0, band_y, 0))
+	# Pointed pick (-X): five tapered segments along a downward arc.
+	var prev := Vector3(-0.08, hy, 0)
+	for i in range(1, 6):
+		var t := float(i) / 5.0
+		var nxt := Vector3(-0.08 - 0.46 * t, hy - 0.17 * t * t, 0)
+		var r0 := lerpf(0.050, 0.012, float(i - 1) / 5.0)
+		var r1 := lerpf(0.050, 0.012, t)
+		_taper(pickaxe, prev, nxt, r0, r1, bright if i < 5 else edge)
+		prev = nxt
+	# Adze blade (+X): short curved neck ending in a flat, wide chisel edge.
+	var aprev := Vector3(0.08, hy, 0)
+	for i in range(1, 4):
+		var at := float(i) / 3.0
+		var anxt := Vector3(0.08 + 0.26 * at, hy - 0.06 * at * at, 0)
+		_taper(pickaxe, aprev, anxt, 0.046, 0.040, bright)
+		aprev = anxt
+	_part_rot(pickaxe, _boxm(Vector3(0.12, 0.16, 0.05)), bright, Vector3(0.375, hy - 0.07, 0), -0.25)
+	_part_rot(pickaxe, _boxm(Vector3(0.022, 0.17, 0.06)), edge, Vector3(0.435, hy - 0.08, 0), -0.25)
+	for rivet_x in [-0.045, 0.045]:
+		var rv2 := _part(pickaxe, _cone(0.016, 0.016, 0.17), gold, Vector3(rivet_x, hy, 0))
+		rv2.rotation.x = PI * 0.5
 
 	var hatchet := _item("hatchet")
 	_part(hatchet, _cyl(0.016, 0.02, 0.5), wood, Vector3(0, 0.14, 0))
@@ -125,8 +173,8 @@ func set_first_person(enabled: bool) -> void:
 	if is_instance_valid(_arms):
 		_arms.visible = enabled
 	if is_instance_valid(_pivot):
-		_pivot.position = Vector3(0.40, -0.42, -0.62) if enabled else Vector3(0.0, -0.28, -0.04)
-		_pivot.scale = Vector3.ONE * (0.72 if enabled else 0.42)
+		_pivot.position = _base_pos()
+		_pivot.scale = _base_scale()
 		_pivot.rotation = _rest()
 
 
@@ -156,6 +204,33 @@ func _stick(parent: Node3D, a: Vector3, b: Vector3, r: float, mat: Material) -> 
 	var side := up.cross(Vector3.RIGHT)
 	if side.length() < 0.01:
 		side = up.cross(Vector3.FORWARD)
+	side = side.normalized()
+	mi.basis = Basis(up.cross(side), up, side)
+
+
+static func _cone(top: float, bottom: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = 8
+	c.rings = 1
+	return c
+
+
+func _part_rot(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot_z: float) -> MeshInstance3D:
+	var mi := _part(parent, mesh, mat, pos)
+	mi.rotation.z = rot_z
+	return mi
+
+
+## A tapered cylinder from `a` (radius r0) to `b` (radius r1).
+func _taper(parent: Node3D, a: Vector3, b: Vector3, r0: float, r1: float, mat: Material) -> void:
+	var mi := _part(parent, _cone(r1, r0, a.distance_to(b)), mat, (a + b) * 0.5)
+	var up := (b - a).normalized()
+	var side := up.cross(Vector3.FORWARD)
+	if side.length() < 0.01:
+		side = up.cross(Vector3.RIGHT)
 	side = side.normalized()
 	mi.basis = Basis(up.cross(side), up, side)
 
@@ -194,13 +269,47 @@ func swing() -> void:
 	_swing = 0.0
 
 
+func _base_pos() -> Vector3:
+	return FP_POS if _first_person else TP_POS
+
+
+func _base_scale() -> Vector3:
+	return Vector3.ONE * (0.72 if _first_person else 0.42)
+
+
+func _is_heavy_tool() -> bool:
+	return _held == "axe" or _held == "pickaxe"
+
+
+## Cartoon-style chop: wind up with anticipation, snap forward, freeze briefly
+## on impact (with a little squash and rattle), then rebound back to rest.
+## Returns the pitch arc in radians; positive = head swung forward and down.
+static func heavy_arc(t: float, reach: float) -> float:
+	var windup := -1.5 * reach
+	var impact := 1.7 * reach
+	if t < 0.30:
+		var u := t / 0.30
+		return windup * (1.0 - pow(1.0 - u, 3.0))
+	if t < 0.46:
+		var u2 := (t - 0.30) / 0.16
+		return lerpf(windup, impact, u2 * u2)
+	if t < 0.58:
+		var u3 := (t - 0.46) / 0.12
+		return impact + sin(u3 * PI * 5.0) * 0.05 * (1.0 - u3)
+	var u4 := (t - 0.58) / 0.42
+	return impact * (1.0 - smoothstep(0.0, 1.0, u4)) - sin(u4 * PI) * 0.12 * reach
+
+
 func _process(delta: float) -> void:
 	var rest := _rest()
 	if _swing < 0.0:
 		_pivot.rotation = _pivot.rotation.lerp(rest, clampf(delta * 10.0, 0.0, 1.0))
 		return
 	_swing += delta
-	var t := clampf(_swing / SWING_TIME, 0.0, 1.0)
+	var duration := TOOL_SWING_TIME if _is_heavy_tool() else SWING_TIME
+	var t := clampf(_swing / duration, 0.0, 1.0)
+	var base_pos := _base_pos()
+	var base_scale := _base_scale()
 	if _held == "bow":
 		# Kick back on release.
 		_pivot.rotation = rest + Vector3(0.25 * (1.0 - t), 0, 0)
@@ -208,14 +317,26 @@ func _process(delta: float) -> void:
 		# Thrust forward.
 		var k := sin(t * PI)
 		_pivot.rotation = rest
-		_pivot.position = Vector3(0.40, -0.42, -0.62 - 0.35 * k)
+		_pivot.position = base_pos + Vector3(0.0, 0.0, -0.35 * k)
+	elif _is_heavy_tool():
+		var reach := 1.12 if _held == "pickaxe" else 1.0
+		var arc := heavy_arc(t, reach)
+		_pivot.rotation = rest + Vector3(-arc, arc * 0.25, arc * 0.2)
+		# Lunge forward during the strike, then settle back.
+		var lunge := smoothstep(0.30, 0.46, t) * (1.0 - smoothstep(0.58, 0.85, t))
+		_pivot.position = base_pos + Vector3(0.0, -0.05 * lunge, -0.16 * lunge)
+		# Squash and stretch on the impact frame.
+		var hit := smoothstep(0.44, 0.48, t) * (1.0 - smoothstep(0.50, 0.64, t))
+		_pivot.scale = base_scale * Vector3(1.0 + 0.10 * hit, 1.0 - 0.12 * hit, 1.0 + 0.10 * hit)
 	else:
 		# Wind up, then chop forward and down.
-		var arc: float
+		var arc2: float
 		if t < 0.35:
-			arc = -0.9 * (t / 0.35)
+			arc2 = -0.9 * (t / 0.35)
 		else:
-			arc = lerpf(-0.9, 1.2, smoothstep(0.35, 0.7, t)) * (1.0 - smoothstep(0.75, 1.0, t))
-		_pivot.rotation = rest + Vector3(-arc, arc * 0.25, arc * 0.2)
+			arc2 = lerpf(-0.9, 1.2, smoothstep(0.35, 0.7, t)) * (1.0 - smoothstep(0.75, 1.0, t))
+		_pivot.rotation = rest + Vector3(-arc2, arc2 * 0.25, arc2 * 0.2)
 	if t >= 1.0:
 		_swing = -1.0
+		_pivot.position = base_pos
+		_pivot.scale = base_scale

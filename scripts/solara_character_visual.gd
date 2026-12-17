@@ -312,15 +312,23 @@ func _process(delta: float) -> void:
 			action_body_twist = 0.18 * load_t
 			action_body_roll = -0.045 * load_t
 			action_shift = -0.035 * load_t
-		elif phase < 0.62:
-			var hit_t := smoothstep(0.30, 0.62, phase)
+		elif phase < 0.46:
+			var hit_t := smoothstep(0.30, 0.46, phase)
 			chop_pose = lerpf(windup, impact, hit_t)
 			action_body_lean = lerpf(-0.10, 0.22, hit_t)
 			action_body_twist = lerpf(0.18, -0.13, hit_t)
 			action_body_roll = lerpf(-0.045, 0.065, hit_t)
 			action_shift = lerpf(-0.035, 0.055, hit_t)
+		elif phase < 0.58:
+			# Impact hold: freeze on the hit with a tiny rattle.
+			var shake := sin((phase - 0.46) / 0.12 * PI * 5.0) * 0.02
+			chop_pose = impact
+			action_body_lean = 0.22 + shake
+			action_body_twist = -0.13
+			action_body_roll = 0.065
+			action_shift = 0.055
 		else:
-			var recover_t := smoothstep(0.62, 1.0, phase)
+			var recover_t := smoothstep(0.58, 1.0, phase)
 			chop_pose = lerpf(impact, 0.0, recover_t)
 			action_body_lean = lerpf(0.22, 0.0, recover_t)
 			action_body_twist = lerpf(-0.13, 0.0, recover_t)

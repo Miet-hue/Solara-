@@ -27,9 +27,11 @@ func _initialize() -> void:
 	player.set_mobile_move(Vector2(0.7, -0.7))
 	_check(player._wish_dir().length() > 0.9, "virtual joystick drives player movement")
 	player.set_mobile_move(Vector2.ZERO)
-	var before := player.rotation.y
+	var body_yaw_before := player.rotation.y
+	var head_yaw_before := player.head.rotation.y
 	player.apply_mobile_look(Vector2(30, 0))
-	_check(not is_equal_approx(before, player.rotation.y), "touch drag rotates player camera rig")
+	_check(not is_equal_approx(head_yaw_before, player.head.rotation.y), "unlocked touch drag rotates camera rig")
+	_check(is_equal_approx(body_yaw_before, player.rotation.y), "unlocked camera drag does not rotate player body")
 	_check(InputSettings.mobile_look_sensitivity() >= 0.0015, "mobile camera sensitivity has a persisted default")
 	print("PASS: mobile joystick, touch look, action and camera controls")
 	quit(0)

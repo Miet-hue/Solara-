@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = [
+    ("capeta_chat", "tests/capeta_chat_test.gd", 60),
     ("input_settings", "tests/input_settings_test.gd", 120),
     ("character_animation", "tests/character_animation_test.gd", 60),
     ("tool_models", "tests/tool_models_test.gd", 60),

@@ -38,7 +38,6 @@ var weather: Weather
 var ruins: Ruins
 var net: NetSync
 var capeta: CapetaAuditor
-var capeta_chat: CapetaChat
 
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -150,11 +149,6 @@ func _ready() -> void:
 	capeta.name = "CAPETA"
 	add_child(capeta)
 	capeta.setup(self)
-
-	capeta_chat = CapetaChat.new()
-	capeta_chat.name = "CAPETAChat"
-	add_child(capeta_chat)
-	capeta_chat.message_submitted.connect(_on_capeta_chat_message)
 
 	player.hurt.connect(_on_player_hurt)
 	player.died.connect(_on_player_died)
@@ -1393,26 +1387,6 @@ func _on_structure_destroyed(s: Structure) -> void:
 
 
 
-func _on_capeta_chat_message(message: String) -> void:
-	var normalized := message.strip_edges().to_lower()
-	if normalized in ["/ajuda", "ajuda", "help"]:
-		capeta_chat.receive_message("CAPETA", "Comandos disponíveis: /status para consultar o estado do jogo e /auditar para executar uma auditoria. A conversa generativa será conectada ao serviço de IA na próxima etapa.")
-		return
-	if normalized in ["/status", "status"]:
-		var alive_text := "vivo" if player.alive else "morto"
-		var report := "Estado atual: jogador %s; %.0f FPS; posição X %.1f / Z %.1f; árvores %d; animais %d; peixes %d." % [
-			alive_text, Engine.get_frames_per_second(), player.global_position.x,
-			player.global_position.z, trees.trees.size(), wildlife.animals.size(),
-			wildlife.fish.size()]
-		capeta_chat.receive_message("CAPETA", report)
-		return
-	if normalized in ["/auditar", "auditar", "auditoria"]:
-		var result: Dictionary = capeta.run_audit()
-		capeta_chat.receive_message("CAPETA", "Auditoria concluída: %s — %d/%d verificações aprovadas (%d/100). Consulte o painel de auditoria (F10) para ver os detalhes." % [
-			str(result.get("verdict", "SEM RESULTADO")), int(result.get("passed", 0)),
-			int(result.get("total", 0)), int(result.get("score", 0))])
-		return
-	capeta_chat.receive_message("CAPETA", "Recebi sua mensagem: “%s”. O chat e a ligação com o jogo já estão ativos, mas a IA generativa ainda não foi conectada. Não vou inventar uma análise; por enquanto use /status e /auditar para obter dados reais." % message)
 
 func _process(delta: float) -> void:
 	_use_cd = maxf(_use_cd - delta, 0.0)

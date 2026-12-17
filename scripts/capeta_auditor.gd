@@ -1,7 +1,7 @@
 class_name CapetaAuditor
 extends Node
 
-## Runtime QA assistant for SOLARA. F10 opens the panel, F9 audits, F8 captures evidence.
+## Auditor de QA local do SOLARA. F10 abre o painel, F9 executa testes e F8 captura evidências.
 const REPORT_DIR := "user://capeta/reports"
 const EVIDENCE_DIR := "user://capeta/evidence"
 const REPORT_PATH := REPORT_DIR + "/capeta_latest.json"
@@ -40,7 +40,7 @@ func _build_panel() -> void:
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 	var heading := Label.new()
-	heading.text = "CAPETA  /  AUDITORIA SOLARA"
+	heading.text = "CAPETA  /  TESTES E AUDITORIA SOLARA"
 	heading.add_theme_font_size_override("font_size", 18)
 	heading.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	column.add_child(heading)
@@ -156,7 +156,7 @@ func run_audit() -> Dictionary:
 	_last_report = {
 		"project": "SOLARA", "auditor": "CAPETA", "schema_version": 1,
 		"timestamp": Time.get_datetime_string_from_system(true),
-		"scope": "Auditoria de integridade em runtime; não substitui testes automatizados nem revisão visual.",
+		"scope": "Auditoria local de integridade em runtime; não substitui testes automatizados nem revisão visual.",
 		"score": score, "passed": passed, "total": total, "verdict": verdict,
 		"performance": {
 			"fps": Engine.get_frames_per_second(),
@@ -180,7 +180,8 @@ func capture_screenshot() -> String:
 		return ""
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(EVIDENCE_DIR))
 	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace(" ", "_")
-	var path := EVIDENCE_DIR + "/solara_" + stamp + ".png"
+	var unique_suffix := str(Time.get_ticks_msec())
+	var path := EVIDENCE_DIR + "/solara_" + stamp + "_" + unique_suffix + ".png"
 	var error_code: int = image.save_png(path)
 	if error_code != OK:
 		push_error("CAPETA: falha ao salvar screenshot: %s" % error_string(error_code))

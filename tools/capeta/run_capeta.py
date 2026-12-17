@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = [
-    ("capeta_chat", "tests/capeta_chat_test.gd", 60),
+    ("capeta_auditor", "tests/capeta_auditor_test.gd", 90),
     ("input_settings", "tests/input_settings_test.gd", 120),
     ("character_animation", "tests/character_animation_test.gd", 60),
     ("tool_models", "tests/tool_models_test.gd", 60),
@@ -125,7 +125,7 @@ def main() -> int:
               "commit": os.environ.get("GITHUB_SHA", "local"),
               "score": score, "passed_suites": passed_suites, "total_suites": total_suites,
               "verdict": verdict,
-              "visual_review": "Não automatizada no runner headless. No jogo, F10 abre o painel e F8 salva uma captura PNG em user://capeta/evidence/.",
+              "visual_review": "Não automatizada no runner headless. No jogo, F10 abre o painel, F9 executa auditoria e F8 salva uma captura PNG em user://capeta/evidence/.",
               "results": results}
     (output_dir / "capeta-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     lines = ["# CAPETA — Relatório de auditoria SOLARA", "",

@@ -24,6 +24,8 @@ const SURVIVAL_START_HOUR := 7.5
 const SAFE_SPAWN_FROM_BEAR := 120.0
 const SAVE_PATH := "user://forest_world.cfg"
 
+var performance: Dictionary = SOLARAPerformance.current()
+
 var terrain: ForestTerrain
 var wildlife: WildlifeManager
 var player: PlayerController
@@ -176,7 +178,7 @@ func _ready() -> void:
 		hud.toast("Survive. Fish the lake to eat (E), and stay away from the bear.")
 
 	_update_sun()
-	print("Forest World generated in %d ms" % (Time.get_ticks_msec() - t0))
+	print("SOLARA world generated in %d ms | profile=%s | trees=%d grass=%d" % [Time.get_ticks_msec() - t0, "mobile" if SOLARAPerformance.is_mobile() else "desktop", performance.tree_target, performance.grass_target])
 
 
 # --- lighting & atmosphere ----------------------------------------------------
@@ -201,11 +203,11 @@ func _build_environment() -> void:
 	env.tonemap_white = 3.0
 	env.tonemap_exposure = 1.0
 
-	env.ssao_enabled = true
+	env.ssao_enabled = bool(performance.ssao)
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 1.6
 
-	env.glow_enabled = true
+	env.glow_enabled = bool(performance.glow)
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.06
 	env.glow_hdr_threshold = 1.05
@@ -223,7 +225,7 @@ func _build_environment() -> void:
 
 	# Just enough to catch shafts of sun between the trunks - any denser and
 	# it bleaches the whole palette.
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = bool(performance.volumetric_fog)
 	env.volumetric_fog_density = 0.0022
 	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.92)
 	env.volumetric_fog_length = 90.0
@@ -242,8 +244,8 @@ func _build_environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 260.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(performance.shadow_splits) == 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = float(performance.shadow_distance)
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.16
 	sun.directional_shadow_split_3 = 0.42
@@ -306,8 +308,8 @@ func _update_sun() -> void:
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(ForestTerrain.SIZE, ForestTerrain.SIZE)
-	plane.subdivide_width = 140
-	plane.subdivide_depth = 140
+	plane.subdivide_width = int(performance.water_subdivisions)
+	plane.subdivide_depth = int(performance.water_subdivisions)
 
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/water.gdshader")
@@ -408,9 +410,10 @@ func _build_forest() -> void:
 	trees.name = "Trees"
 	add_child(trees)
 
+	var tree_target := int(performance.tree_target)
 	var placed := 0
 	var attempts := 0
-	while placed < TREE_TARGET and attempts < TREE_TARGET * 25:
+	while placed < tree_target and attempts < tree_target * 25:
 		attempts += 1
 		var x := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
 		var z := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
@@ -448,17 +451,17 @@ func _build_forest() -> void:
 		placed += 1
 
 	# scattered deadwood
-	for i in STUMP_TARGET:
+	for i in int(performance.stump_target):
 		var p := terrain.random_walkable_point(_rng, 12)
 		if p == Vector3.ZERO:
 			continue
 		stumps.append([_upright(p - Vector3(0, 0.15, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.4), 0.15), _tint(0.95, 0.15)])
 
-	_scatter_layer("Pines", Flora.pine(), pines, 8, 0.0, true)
-	_scatter_layer("Broadleaves", Flora.broadleaf(), broads, 8, 0.0, true)
-	_scatter_layer("Birches", Flora.birch(), birches, 8, 0.0, true)
-	_scatter_layer("Stumps", Flora.stump(), stumps, 8, 260.0, true)
+	_scatter_layer("Pines", Flora.pine(), pines, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Broadleaves", Flora.broadleaf(), broads, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Birches", Flora.birch(), birches, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Stumps", Flora.stump(), stumps, 8, 180.0 if SOLARAPerformance.is_mobile() else 260.0, bool(performance.foliage_shadows))
 
 
 func _add_tree_collider(pos: Vector3, radius: float, height: float) -> CollisionShape3D:
@@ -484,14 +487,14 @@ func _build_ground_cover() -> void:
 	var grass := []
 	var reeds := []
 
-	for i in BUSH_TARGET:
+	for i in int(performance.bush_target):
 		var p := terrain.random_walkable_point(_rng, 10)
 		if p == Vector3.ZERO:
 			continue
 		bushes.append([_upright(p - Vector3(0, 0.1, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.8)), _tint(1.0, 0.18)])
 
-	for i in ROCK_TARGET:
+	for i in int(performance.rock_target):
 		var x := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
 		var z := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
 		var h := terrain.sample_height(x, z)
@@ -507,7 +510,7 @@ func _build_ground_cover() -> void:
 
 	var placed := 0
 	var attempts := 0
-	while placed < GRASS_TARGET and attempts < GRASS_TARGET * 6:
+	while placed < int(performance.grass_target) and attempts < int(performance.grass_target) * 6:
 		attempts += 1
 		var x := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
 		var z := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
@@ -523,7 +526,7 @@ func _build_ground_cover() -> void:
 	# reed belt in the shallows around the lake
 	var reeded := 0
 	attempts = 0
-	while reeded < REED_TARGET and attempts < REED_TARGET * 30:
+	while reeded < int(performance.reed_target) and attempts < int(performance.reed_target) * 30:
 		attempts += 1
 		var ang := _rng.randf_range(0.0, TAU)
 		var rad := terrain.lake_radius * _rng.randf_range(0.62, 1.12)
@@ -536,12 +539,12 @@ func _build_ground_cover() -> void:
 			Vector3.ONE * _rng.randf_range(0.8, 1.6)), _tint(1.0, 0.15)])
 		reeded += 1
 
-	_scatter_layer("Bushes", Flora.bush(), bushes, 10, BUSH_VIEW, true)
-	_scatter_layer("RocksA", Flora.rock(11), rocks_a, 8, 320.0, true)
-	_scatter_layer("RocksB", Flora.rock(29), rocks_b, 8, 320.0, true)
-	_scatter_layer("Grass", Flora.grass_tuft(5, 0.34, 0.045), grass, 12, GRASS_VIEW, false)
+	_scatter_layer("Bushes", Flora.bush(), bushes, 10, float(performance.bush_view), bool(performance.foliage_shadows))
+	_scatter_layer("RocksA", Flora.rock(11), rocks_a, 8, float(performance.rock_view), bool(performance.foliage_shadows))
+	_scatter_layer("RocksB", Flora.rock(29), rocks_b, 8, float(performance.rock_view), bool(performance.foliage_shadows))
+	_scatter_layer("Grass", Flora.grass_tuft(5, 0.34, 0.045), grass, 12, float(performance.grass_view), false)
 	_scatter_layer("Reeds", Flora.grass_tuft(6, 1.45, 0.038,
-		Color(0.20, 0.26, 0.11), Color(0.62, 0.66, 0.30)), reeds, 8, 170.0, false)
+		Color(0.20, 0.26, 0.11), Color(0.62, 0.66, 0.30)), reeds, 8, float(performance.reed_view), false)
 
 
 # --- player -------------------------------------------------------------------
@@ -577,7 +580,7 @@ func _shore_spawn() -> Vector3:
 func _add_pollen(parent: Node3D) -> void:
 	var p := CPUParticles3D.new()
 	p.name = "Pollen"
-	p.amount = 220
+	p.amount = int(performance.pollen_amount)
 	p.lifetime = 9.0
 	p.preprocess = 6.0
 	p.local_coords = false

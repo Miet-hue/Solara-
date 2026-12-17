@@ -153,7 +153,7 @@ func _ready() -> void:
 	camera.name = "PlayerCamera"
 	camera.fov = 72.0
 	camera.near = 0.08
-	camera.far = 1200.0
+	camera.far = float(SOLARAPerformance.current().camera_far)
 	spring_arm.add_child(camera)
 
 	character_visual = SolaraCharacterVisual.new()

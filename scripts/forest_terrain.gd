@@ -203,7 +203,7 @@ func _grid_indices(n: int) -> PackedInt32Array:
 
 
 func _build_visual() -> void:
-	var n := VIS_GRID
+	var n := mini(VIS_GRID, int(SOLARAPerformance.current().terrain_visual_grid))
 	var step := SIZE / float(n)
 	var heights := _height_grid(n)
 	var vc := (n + 1) * (n + 1)
@@ -261,7 +261,7 @@ func _build_visual() -> void:
 
 
 func _build_collision() -> void:
-	var n := COL_GRID
+	var n := mini(COL_GRID, int(SOLARAPerformance.current().terrain_collision_grid))
 	var step := SIZE / float(n)
 	var heights := _height_grid(n)
 	var vc := (n + 1) * (n + 1)

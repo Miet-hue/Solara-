@@ -46,6 +46,7 @@ var _rng := RandomNumberGenerator.new()
 var _corpses: Array = []   # [animal, timer]
 var _respawns: Array = []  # [species, timer]
 var _restocks: Array = []  # [fish kind, timer]
+var _lod_timer := 0.0
 
 
 func setup(t: ForestTerrain, world_seed: int) -> void:
@@ -358,7 +359,41 @@ func clear_animals() -> void:
 	_respawns.clear()
 
 
+## Keep nearby wildlife fully simulated; suspend distant prey until a player
+## approaches. The check runs twice per second instead of scanning every frame.
+func _update_simulation_lod() -> void:
+	var active_players := players()
+	if active_players.is_empty() and player != null and is_instance_valid(player):
+		active_players.append(player)
+	if active_players.is_empty():
+		return
+
+	var active_radius := float(SOLARAPerformance.current().wildlife_active_radius)
+	var active_radius_sq := active_radius * active_radius
+	var bear_radius_sq := 65.0 * 65.0
+	var bear_pos := Vector3.INF
+	if bear != null and is_instance_valid(bear) and bear.is_alive():
+		bear_pos = bear.global_position
+
+	for animal in animals:
+		if not is_instance_valid(animal):
+			continue
+		var near_player := false
+		for p in active_players:
+			if not is_instance_valid(p) or not p.alive:
+				continue
+			if animal.global_position.distance_squared_to(p.global_position) <= active_radius_sq:
+				near_player = true
+				break
+		var near_bear := bear_pos != Vector3.INF 			and animal.global_position.distance_squared_to(bear_pos) <= bear_radius_sq
+		animal.simulation_suspended = not near_player and not near_bear
+
+
 func _process(delta: float) -> void:
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = float(SOLARAPerformance.current().wildlife_lod_interval)
+		_update_simulation_lod()
 	if puppet_mode:
 		return
 	_update_schools(delta)

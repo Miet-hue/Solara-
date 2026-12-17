@@ -1477,6 +1477,8 @@ func _update_stats() -> void:
 			lines += "\n\n%d player%s online" % [net.player_count(), "" if net.player_count() == 1 else "s"]
 			for pid in net.peers:
 				lines += "\n" + str(net.peers[pid].name)
+		if OS.is_debug_build():
+			lines += _performance_diagnostics()
 		hud.set_stats(lines)
 		hud.set_net(net.status if net.is_online() else "")
 		return
@@ -1492,7 +1494,20 @@ func _update_stats() -> void:
 	lines += "bear: %s (%.0f m)\n" % [bear_state, bear_dist]
 	lines += "camera: third person\n"
 	lines += "time: %s%s" % [clock, "" if tod_running else " (paused)"]
+	if OS.is_debug_build():
+		lines += _performance_diagnostics()
 	hud.set_stats(lines)
+
+
+func _performance_diagnostics() -> String:
+	var cpu_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var physics_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var objects := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+	var triangles := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	return "\nCPU %.1f ms | physics %.1f ms\nDraws %d | objects %d | tris %d" % [
+		cpu_ms, physics_ms, draws, objects, triangles
+	]
 
 
 static func _fmt_time(secs: float) -> String:

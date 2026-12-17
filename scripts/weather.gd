@@ -57,7 +57,7 @@ func _build() -> void:
 
 	_drops = GPUParticles3D.new()
 	_drops.name = "Rain"
-	_drops.amount = 6000
+	_drops.amount = int(SOLARAPerformance.current().rain_particles)
 	_drops.lifetime = 1.25
 	_drops.preprocess = 1.0
 	_drops.local_coords = false
@@ -73,8 +73,9 @@ func _build() -> void:
 	_catcher = GPUParticlesCollisionHeightField3D.new()
 	_catcher.name = "RainCatcher"
 	_catcher.size = Vector3(56, 60, 56)
-	_catcher.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_512
-	_catcher.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_ALWAYS
+	var mobile := SOLARAPerformance.is_mobile()
+	_catcher.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_256 if mobile else GPUParticlesCollisionHeightField3D.RESOLUTION_512
+	_catcher.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED if mobile else GPUParticlesCollisionHeightField3D.UPDATE_MODE_ALWAYS
 	_catcher.follow_camera_enabled = true
 	add_child(_catcher)
 

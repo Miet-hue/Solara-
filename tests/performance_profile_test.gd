@@ -15,7 +15,12 @@ func _initialize() -> void:
 	ok = ok and not bool(mobile.ssao) and not bool(mobile.volumetric_fog)
 	ok = ok and not bool(mobile.foliage_shadows) and not bool(mobile.sun_shadows)
 	ok = ok and float(mobile.ocean_size) > ForestTerrain.SIZE
-	ok = ok and float(mobile.camera_far) >= 280.0
+	ok = ok and float(mobile.camera_far) >= 200.0 and float(mobile.camera_far) < 260.0
+	ok = ok and float(mobile.tree_view) < 120.0
+	ok = ok and float(mobile.grass_view) <= 25.0
+	ok = ok and int(mobile.rain_particles) <= 1500
+	ok = ok and int(mobile.rain_catcher_resolution) == 256
+	ok = ok and float(mobile.wildlife_active_radius) <= 100.0
 	ok = ok and int(mobile.pollen_amount) < int(desktop.pollen_amount)
 	print("  %s Android usa orçamento gráfico reduzido e oceano cobre a borda do terreno" % ("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)

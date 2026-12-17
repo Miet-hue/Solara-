@@ -15,6 +15,8 @@ var species := "deer"
 var net_id := 0
 ## Mirrors the host's copy instead of thinking for itself (online clients).
 var puppet := false
+## Set by WildlifeManager's distance LOD; keeps remote prey from consuming CPU.
+var simulation_suspended := false
 var _net_pos := Vector3.ZERO
 var _net_yaw := 0.0
 var cfg: Dictionary
@@ -83,6 +85,8 @@ func setup(species_name: String, t: ForestTerrain, m: WildlifeManager, spawn: Ve
 
 
 func _physics_process(delta: float) -> void:
+	if simulation_suspended:
+		return
 	if puppet:
 		_puppet_step(delta)
 		return

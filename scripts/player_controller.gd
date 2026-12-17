@@ -75,6 +75,8 @@ var world_hand: ToolHand
 var pitch := 0.0
 var mobile_move := Vector2.ZERO
 var mobile_look_sensitivity := 0.004
+var camera_yaw := 0.0
+var shift_lock_enabled := false
 
 const CAMERA_THIRD := 0
 const CAMERA_FIRST := 1
@@ -448,9 +450,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not alive:
 			return
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.45, 1.45)
-		head.rotation.x = pitch
+		_apply_look_delta(event.relative, MOUSE_SENS)
 	elif event is InputEventMouseButton and event.pressed:
 		if alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -494,11 +494,30 @@ func set_mobile_move(value: Vector2) -> void:
 
 
 func apply_mobile_look(delta: Vector2) -> void:
-	if not alive or camera_mode == CAMERA_FIRST and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not alive:
 		return
-	rotate_y(-delta.x * mobile_look_sensitivity)
-	pitch = clampf(pitch - delta.y * mobile_look_sensitivity, -1.25, 1.25)
+	_apply_look_delta(delta, mobile_look_sensitivity)
+
+
+func _apply_look_delta(delta: Vector2, sensitivity: float) -> void:
+	if shift_lock_enabled:
+		rotate_y(-delta.x * sensitivity)
+	else:
+		camera_yaw = wrapf(camera_yaw - delta.x * sensitivity, -PI, PI)
+		head.rotation.y = camera_yaw
+	pitch = clampf(pitch - delta.y * sensitivity, -1.25, 1.25)
 	head.rotation.x = pitch
+
+
+func toggle_shift_lock() -> bool:
+	shift_lock_enabled = not shift_lock_enabled
+	if shift_lock_enabled:
+		rotate_y(camera_yaw)
+		camera_yaw = 0.0
+		head.rotation.y = 0.0
+	if is_instance_valid(character_visual):
+		character_visual.rotation.y = 0.0
+	return shift_lock_enabled
 
 
 func _physics_process(delta: float) -> void:
@@ -529,7 +548,10 @@ func _physics_process(delta: float) -> void:
 	var moving := wish != Vector3.ZERO
 	sprinting = fast and moving and not crouching and not swimming and not exhausted and stamina > 0.0
 
-	var dir_flat := (global_transform.basis * wish)
+	var move_basis := global_transform.basis
+	if not shift_lock_enabled:
+		move_basis = move_basis * Basis(Vector3.UP, camera_yaw)
+	var dir_flat := move_basis * wish
 	dir_flat.y = 0.0
 	dir_flat = dir_flat.normalized()
 
@@ -567,6 +589,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y = maxf(velocity.y, 0.0)
 	_vitals(delta, fast and swimming and moving)
 	_update_character_visual()
+	_orient_visual_to_velocity(delta)
 	_update_head(delta)
 	_footsteps(delta)
 
@@ -684,6 +707,17 @@ func _update_character_visual() -> void:
 		sprinting,
 		velocity.y
 	)
+
+
+func _orient_visual_to_velocity(delta: float) -> void:
+	if shift_lock_enabled or not is_instance_valid(character_visual):
+		return
+	var horizontal := Vector2(velocity.x, velocity.z)
+	if horizontal.length_squared() < 0.12:
+		return
+	var target_global_yaw := atan2(-velocity.x, -velocity.z)
+	var target_local_yaw := wrapf(target_global_yaw - global_rotation.y, -PI, PI)
+	character_visual.rotation.y = lerp_angle(character_visual.rotation.y, target_local_yaw, clampf(delta * 12.0, 0.0, 1.0))
 
 
 func _update_head(delta: float) -> void:

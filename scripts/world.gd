@@ -142,6 +142,8 @@ func _ready() -> void:
 	hud.mobile_look_delta.connect(player.apply_mobile_look)
 	hud.mobile_action_requested.connect(_on_mobile_action_requested)
 	hud.mobile_camera_requested.connect(player.cycle_camera_mode)
+	hud.mobile_shift_lock_requested.connect(_toggle_mobile_shift_lock)
+	hud.set_mobile_shift_lock(player.shift_lock_enabled)
 
 	capeta = CapetaAuditor.new()
 	capeta.name = "CAPETA"
@@ -398,6 +400,19 @@ func _upright(pos: Vector3, yaw: float, s: Vector3, tilt := 0.0) -> Transform3D:
 	return Transform3D(b.scaled(s), pos)
 
 
+
+func _stratified_xz(index: int, divisions: int, margin: float) -> Vector2:
+	var safe_divisions := maxi(divisions, 1)
+	var cell_x := index % safe_divisions
+	var cell_z := int(index / safe_divisions)
+	var span := ForestTerrain.SIZE - margin * 2.0
+	var cell_size := span / float(safe_divisions)
+	return Vector2(
+		-ForestTerrain.HALF + margin + (float(cell_x) + _rng.randf()) * cell_size,
+		-ForestTerrain.HALF + margin + (float(cell_z) + _rng.randf()) * cell_size
+	)
+
+
 func _build_forest() -> void:
 	var pines := []
 	var broads := []
@@ -417,10 +432,13 @@ func _build_forest() -> void:
 	var tree_target := int(performance.tree_target)
 	var placed := 0
 	var attempts := 0
-	while placed < tree_target and attempts < tree_target * 25:
+	var tree_attempt_limit := tree_target * 25
+	var tree_grid := ceili(sqrt(float(tree_attempt_limit)))
+	while placed < tree_target and attempts < tree_attempt_limit:
+		var point := _stratified_xz(attempts, tree_grid, 6.0)
 		attempts += 1
-		var x := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
+		var x := point.x
+		var z := point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL + 2.0 or h > 52.0:
 			continue
@@ -428,8 +446,6 @@ func _build_forest() -> void:
 		if nrm.y < 0.84:
 			continue
 		var dens := terrain.forest_density(x, z)
-		if _rng.randf() > dens * 1.35:
-			continue
 
 		var pos := Vector3(x, h - 0.25, z)
 		var yaw := _rng.randf_range(0.0, TAU)
@@ -455,10 +471,15 @@ func _build_forest() -> void:
 		placed += 1
 
 	# scattered deadwood
-	for i in int(performance.stump_target):
-		var p := terrain.random_walkable_point(_rng, 12)
-		if p == Vector3.ZERO:
+	var stump_grid := ceili(sqrt(float(int(performance.stump_target) * 8)))
+	for i in int(performance.stump_target) * 8:
+		if stumps.size() >= int(performance.stump_target):
+			break
+		var stump_point := _stratified_xz(i, stump_grid, 5.0)
+		var stump_height := terrain.sample_height(stump_point.x, stump_point.y)
+		if stump_height < ForestTerrain.WATER_LEVEL + 1.2 or stump_height > 46.0 or terrain.sample_normal(stump_point.x, stump_point.y).y < 0.80:
 			continue
+		var p := Vector3(stump_point.x, stump_height, stump_point.y)
 		stumps.append([_upright(p - Vector3(0, 0.15, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.4), 0.15), _tint(0.95, 0.15)])
 
@@ -491,16 +512,25 @@ func _build_ground_cover() -> void:
 	var grass := []
 	var reeds := []
 
-	for i in int(performance.bush_target):
-		var p := terrain.random_walkable_point(_rng, 10)
-		if p == Vector3.ZERO:
+	var bush_grid := ceili(sqrt(float(int(performance.bush_target) * 8)))
+	for i in int(performance.bush_target) * 8:
+		if bushes.size() >= int(performance.bush_target):
+			break
+		var bush_point := _stratified_xz(i, bush_grid, 5.0)
+		var bush_height := terrain.sample_height(bush_point.x, bush_point.y)
+		if bush_height < ForestTerrain.WATER_LEVEL + 1.2 or bush_height > 46.0 or terrain.sample_normal(bush_point.x, bush_point.y).y < 0.80:
 			continue
+		var p := Vector3(bush_point.x, bush_height, bush_point.y)
 		bushes.append([_upright(p - Vector3(0, 0.1, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.8)), _tint(1.0, 0.18)])
 
-	for i in int(performance.rock_target):
-		var x := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
+	var rock_grid := ceili(sqrt(float(int(performance.rock_target) * 4)))
+	for i in int(performance.rock_target) * 4:
+		if rocks_a.size() + rocks_b.size() >= int(performance.rock_target):
+			break
+		var rock_point := _stratified_xz(i, rock_grid, 4.0)
+		var x := rock_point.x
+		var z := rock_point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL - 3.0:
 			continue
@@ -514,10 +544,13 @@ func _build_ground_cover() -> void:
 
 	var placed := 0
 	var attempts := 0
-	while placed < int(performance.grass_target) and attempts < int(performance.grass_target) * 6:
+	var grass_attempt_limit := int(performance.grass_target) * 6
+	var grass_grid := ceili(sqrt(float(grass_attempt_limit)))
+	while placed < int(performance.grass_target) and attempts < grass_attempt_limit:
+		var grass_point := _stratified_xz(attempts, grass_grid, 3.0)
 		attempts += 1
-		var x := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
+		var x := grass_point.x
+		var z := grass_point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL + 0.6 or h > 46.0:
 			continue
@@ -640,6 +673,12 @@ const REPAIR_WOOD := 150.0
 const REPAIR_BRANCH := 40.0
 const FUEL_BRANCH := 120.0
 const FUEL_LOG := 300.0
+
+
+func _toggle_mobile_shift_lock() -> void:
+	var enabled := player.toggle_shift_lock()
+	hud.set_mobile_shift_lock(enabled)
+	hud.toast("Shift Lock: %s" % ("ativado" if enabled else "desativado"))
 
 
 func _on_mobile_action_requested() -> void:

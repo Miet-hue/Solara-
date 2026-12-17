@@ -18,6 +18,7 @@ TESTS = [
     ("camera_modes", "tests/camera_modes_test.gd", 60),
     ("hotbar_hud", "tests/hotbar_hud_test.gd", 90),
     ("mobile_controls", "tests/mobile_controls_test.gd", 90),
+    ("world_distribution", "tests/world_distribution_test.gd", 90),
     ("character_selection", "tests/character_selection_test.gd", 90),
     ("terrain_vegetation_physics", "tests/terrain_vegetation_physics_test.gd", 240),
     ("performance_profile", "tests/performance_profile_test.gd", 60),

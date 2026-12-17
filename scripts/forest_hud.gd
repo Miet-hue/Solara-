@@ -419,11 +419,16 @@ func _build_mobile_controls() -> void:
 	var camera_button := _make_touch_button("CÂMERA", Vector2(-205, -304), Vector2(86, 54))
 	camera_button.name = "MobileCameraMode"
 	camera_button.pressed.connect(func() -> void: mobile_camera_requested.emit())
-	for control in [jump, crouch, sprint, bag, camera_button]:
+	_mobile_shift_lock_button = _make_touch_button("LOCK: OFF", Vector2(-205, -374), Vector2(86, 54))
+	_mobile_shift_lock_button.name = "MobileShiftLock"
+	_mobile_shift_lock_button.pressed.connect(func() -> void: mobile_shift_lock_requested.emit())
+	for control in [jump, crouch, sprint, bag, camera_button, _mobile_shift_lock_button]:
 		_mobile_controls.append(control)
 
 
 signal mobile_camera_requested
+signal mobile_shift_lock_requested
+var _mobile_shift_lock_button: Button
 
 
 func _touch_disc(col: Color) -> StyleBoxFlat:
@@ -490,6 +495,11 @@ func _update_virtual_stick(point: Vector2, viewport_size: Vector2) -> void:
 	_mobile_move = delta / radius
 	_joystick_knob.position = Vector2(44, 44) + delta * (44.0 / radius)
 	mobile_move_changed.emit(_mobile_move)
+
+
+func set_mobile_shift_lock(enabled: bool) -> void:
+	if is_instance_valid(_mobile_shift_lock_button):
+		_mobile_shift_lock_button.text = "LOCK: ON" if enabled else "LOCK: OFF"
 
 
 func set_mobile_action_label(item: String) -> void:

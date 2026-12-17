@@ -17,6 +17,13 @@ func _initialize() -> void:
 	var player := PlayerController.new()
 	root.add_child(player)
 	await process_frame
+	_check(not player.shift_lock_enabled, "shift lock starts disabled so movement does not rotate with camera")
+	var camera_yaw_before := player.camera_yaw
+	player.apply_mobile_look(Vector2(25, 0))
+	_check(not is_equal_approx(camera_yaw_before, player.camera_yaw), "unlocked camera turns independently of character body")
+	var enabled := player.toggle_shift_lock()
+	_check(enabled and is_equal_approx(player.camera_yaw, 0.0), "shift lock can be enabled and transfers camera yaw to body")
+	_check(not player.toggle_shift_lock(), "shift lock can be disabled again")
 	player.set_mobile_move(Vector2(0.7, -0.7))
 	_check(player._wish_dir().length() > 0.9, "virtual joystick drives player movement")
 	player.set_mobile_move(Vector2.ZERO)

@@ -1,14 +1,20 @@
 extends Control
 
+const InputSettings = preload("res://scripts/input_settings.gd")
+
 ## Start screen: single player, host a game, or join one by address.
 
 var _name: LineEdit
 var _addr: LineEdit
 var _status: Label
+var _controls_panel: PanelContainer
+var _waiting_action := ""
+var _control_buttons: Dictionary = {}
 
 
 func _ready() -> void:
 	Session.load_settings()
+	InputSettings.ensure_actions()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
@@ -44,6 +50,7 @@ func _ready() -> void:
 	box.add_child(_name)
 
 	box.add_child(_spacer(6))
+	box.add_child(_button("Controles", _open_controls))
 	box.add_child(_button("Single player", _on_single))
 	box.add_child(_button("Host a game", _on_host))
 
@@ -67,6 +74,8 @@ func _ready() -> void:
 
 	box.add_child(_spacer(8))
 	box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+
+	_build_controls_panel()
 
 	if Session.menu_message != "":
 		_status.text = Session.menu_message
@@ -153,3 +162,91 @@ func _on_join() -> void:
 	Session.address = host
 	Session.port = port if port > 0 else Session.DEFAULT_PORT
 	_start("client")
+
+
+
+func _build_controls_panel() -> void:
+	_controls_panel = PanelContainer.new()
+	_controls_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_controls_panel.position = Vector2(-230, -260)
+	_controls_panel.size = Vector2(460, 520)
+	_controls_panel.custom_minimum_size = Vector2(460, 520)
+	_controls_panel.visible = false
+	add_child(_controls_panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	_controls_panel.add_child(outer)
+	var heading := Label.new()
+	heading.text = "CONTROLES — pressione uma tecla para alterar"
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(heading)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	for action in InputSettings.ACTIONS:
+		var row := HBoxContainer.new()
+		rows.add_child(row)
+		var label := Label.new()
+		label.text = str(InputSettings.ACTIONS[action]["label"])
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(150, 36)
+		button.text = InputSettings.binding_label(action)
+		button.pressed.connect(_begin_rebind.bind(action))
+		row.add_child(button)
+		_control_buttons[action] = button
+
+	outer.add_child(_button("Restaurar padrões", _reset_controls))
+	outer.add_child(_button("Voltar ao menu", _close_controls))
+
+
+func _open_controls() -> void:
+	_refresh_control_labels()
+	_controls_panel.visible = true
+
+
+func _close_controls() -> void:
+	_waiting_action = ""
+	_controls_panel.visible = false
+
+
+func _begin_rebind(action: String) -> void:
+	_waiting_action = action
+	_control_buttons[action].text = "Pressione uma tecla..."
+
+
+func _input(event: InputEvent) -> void:
+	if _waiting_action == "":
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_waiting_action = ""
+			_refresh_control_labels()
+			get_viewport().set_input_as_handled()
+			return
+		if InputSettings.remap(_waiting_action, event):
+			_waiting_action = ""
+			_refresh_control_labels()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		if InputSettings.remap(_waiting_action, event):
+			_waiting_action = ""
+			_refresh_control_labels()
+		get_viewport().set_input_as_handled()
+
+
+func _refresh_control_labels() -> void:
+	for action in _control_buttons:
+		_control_buttons[action].text = InputSettings.binding_label(action)
+
+
+func _reset_controls() -> void:
+	InputSettings.reset_defaults()
+	_waiting_action = ""
+	_refresh_control_labels()

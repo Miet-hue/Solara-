@@ -1,9 +1,11 @@
 class_name PlayerController
 extends CharacterBody3D
 
+const InputSettings = preload("res://scripts/input_settings.gd")
+
 ## The player. In survival mode they walk, sneak, swim, get hungry and can be
 ## mauled; in sandbox mode (god_mode) they are an invulnerable observer who can
-## fly. Uses physical key polling so no InputMap is needed.
+## fly. Keyboard bindings are loaded through InputSettings for desktop and Android.
 
 signal hurt(amount)
 signal died(cause)
@@ -117,6 +119,7 @@ const HEAD_CROUCH := 1.0
 
 
 func _ready() -> void:
+	InputSettings.ensure_actions()
 	add_to_group("players")
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -152,7 +155,8 @@ func _ready() -> void:
 	character_visual.configure(character_id)
 	add_child(character_visual)
 
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Keep the pointer available on Android; clicking the game view captures it.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 
@@ -398,42 +402,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			# The click only recaptures the mouse - don't also swing or build.
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_ESCAPE:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_F:
-				if god_mode:
-					flying = not flying
-					if flying:
-						velocity.y = 0.0
-			KEY_Q:
-				if alive and eat() == "":
-					status.emit("You have nothing to eat")
-			KEY_X:
-				if alive:
-					if drink_bottle():
-						status.emit("You drink from your bottle")
-					elif int(inv.bottle) > 0:
-						status.emit("Your bottles are empty. Fill them at the lake (E)")
-			KEY_Z:
-				if alive:
-					if use_bandage():
-						status.emit("You bandage your wounds")
-					elif int(inv.bandage) <= 0:
-						status.emit("You have no bandages")
+		if event.keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif event.is_action_pressed("fly_toggle") and god_mode:
+			flying = not flying
+			if flying:
+				velocity.y = 0.0
+		elif event.is_action_pressed("eat"):
+			if alive and eat() == "":
+				status.emit("You have nothing to eat")
+		elif event.is_action_pressed("drink"):
+			if alive:
+				if drink_bottle():
+					status.emit("You drink from your bottle")
+				elif int(inv.bottle) > 0:
+					status.emit("Your bottles are empty. Fill them at the lake (E)")
+		elif event.is_action_pressed("bandage"):
+			if alive:
+				if use_bandage():
+					status.emit("You bandage your wounds")
+				elif int(inv.bandage) <= 0:
+					status.emit("You have no bandages")
 
 
 func _wish_dir() -> Vector3:
-	var input := Vector3.ZERO
-	if Input.is_physical_key_pressed(KEY_W):
-		input.z -= 1.0
-	if Input.is_physical_key_pressed(KEY_S):
-		input.z += 1.0
-	if Input.is_physical_key_pressed(KEY_A):
-		input.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D):
-		input.x += 1.0
-	return input.normalized()
+	# Input.get_vector handles keyboard, remapped keys and analog gamepads.
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return Vector3(input.x, 0.0, input.y).normalized()
 
 
 func _physics_process(delta: float) -> void:
@@ -445,8 +440,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var wish := _wish_dir() if captured else Vector3.ZERO
-	var fast := captured and Input.is_physical_key_pressed(KEY_SHIFT)
+	# Movement must not depend on mouse capture: Android may keep the pointer visible.
+	var wish := _wish_dir()
+	var fast := Input.is_action_pressed("sprint")
 
 	if flying:
 		_fly(wish, fast, captured, delta)
@@ -458,7 +454,7 @@ func _physics_process(delta: float) -> void:
 	if terrain != null:
 		depth = terrain.water_depth(global_position.x, global_position.z)
 	swimming = depth > SWIM_DEPTH
-	crouching = captured and not swimming and Input.is_physical_key_pressed(KEY_C)
+	crouching = Input.is_action_pressed("crouch") and not swimming
 
 	var moving := wish != Vector3.ZERO
 	sprinting = fast and moving and not crouching and not swimming and not exhausted and stamina > 0.0
@@ -486,7 +482,7 @@ func _physics_process(delta: float) -> void:
 		var want_y := ForestTerrain.WATER_LEVEL - SWIM_SINK
 		velocity.y = clampf((want_y - global_position.y) * 5.0, -4.0, 4.0)
 	elif is_on_floor():
-		if captured and Input.is_physical_key_pressed(KEY_SPACE) and not crouching:
+		if Input.is_action_just_pressed("jump") and not crouching:
 			velocity.y = JUMP
 		else:
 			velocity.y = -1.0
@@ -500,15 +496,15 @@ func _physics_process(delta: float) -> void:
 	_footsteps(delta)
 
 
-func _fly(wish: Vector3, fast: bool, captured: bool, delta: float) -> void:
+func _fly(wish: Vector3, fast: bool, _captured: bool, delta: float) -> void:
 	swimming = false
 	crouching = false
 	sprinting = false
 	var basis_cam := head.global_transform.basis
 	var dir := (basis_cam * wish).normalized() if wish != Vector3.ZERO else Vector3.ZERO
-	if captured and Input.is_physical_key_pressed(KEY_SPACE):
+	if Input.is_action_pressed("fly_up"):
 		dir += Vector3.UP
-	if captured and Input.is_physical_key_pressed(KEY_CTRL):
+	if Input.is_action_pressed("fly_down"):
 		dir += Vector3.DOWN
 	var speed := FLY_FAST if fast else FLY
 	velocity = velocity.move_toward(dir.normalized() * speed if dir != Vector3.ZERO else Vector3.ZERO, 60.0 * delta)

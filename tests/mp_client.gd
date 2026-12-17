@@ -41,10 +41,12 @@ func wait_for(cond: Callable, timeout: float) -> bool:
 
 
 func aim_at(point: Vector3) -> void:
-	var eye := p.global_position + Vector3(0, p.HEAD_STAND, 0)
-	var d := point - eye
-	p.rotation.y = atan2(-d.x, -d.z)
-	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	# Drive the same yaw/pitch controls used by the real third-person camera.
+	# World._view() then compensates for the spring-arm parallax.
+	var delta := point - p.head.global_position
+	var flat := Vector2(delta.x, delta.z).length()
+	p.rotation.y = atan2(-delta.x, -delta.z)
+	p.pitch = atan2(delta.y, maxf(flat, 0.001))
 	p.head.rotation.x = p.pitch
 
 

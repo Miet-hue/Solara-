@@ -46,6 +46,7 @@ var _rng := RandomNumberGenerator.new()
 var _corpses: Array = []   # [animal, timer]
 var _respawns: Array = []  # [species, timer]
 var _restocks: Array = []  # [fish kind, timer]
+var _lod_timer := 0.0
 
 
 func setup(t: ForestTerrain, world_seed: int) -> void:
@@ -83,9 +84,13 @@ func _spawn_bear(pos: Vector3, id := 0) -> void:
 
 func _on_bear_died(b: Bear) -> void:
 	_bear_respawn = BEAR_RESPAWN_TIME
+	# Capture the instance ID, not the Object itself: the corpse may be freed
+	# during scene teardown before this timer fires.
+	var corpse_id: int = b.get_instance_id()
 	get_tree().create_timer(BEAR_CORPSE_TIME).timeout.connect(func() -> void:
-		if is_instance_valid(b):
-			b.queue_free())
+		var corpse := instance_from_id(corpse_id)
+		if corpse is Bear and is_instance_valid(corpse):
+			corpse.queue_free())
 
 
 ## Everyone playing (this machine's player and remote players).
@@ -343,7 +348,52 @@ func _on_bear_kill(_victim: Node3D) -> void:
 	pass
 
 
+## Remove tracked prey and their pending lifecycle entries.
+## Used when resetting a wildlife simulation, including deterministic tests.
+func clear_animals() -> void:
+	for animal in animals.duplicate():
+		if is_instance_valid(animal):
+			animal.queue_free()
+	animals.clear()
+	_corpses.clear()
+	_respawns.clear()
+
+
+## Keep nearby wildlife fully simulated; suspend distant prey until a player
+## approaches. The check runs twice per second instead of scanning every frame.
+func _update_simulation_lod() -> void:
+	var active_players := players()
+	if active_players.is_empty() and player != null and is_instance_valid(player):
+		active_players.append(player)
+	if active_players.is_empty():
+		return
+
+	var active_radius := float(SOLARAPerformance.current().wildlife_active_radius)
+	var active_radius_sq := active_radius * active_radius
+	var bear_radius_sq := 65.0 * 65.0
+	var bear_pos := Vector3.INF
+	if bear != null and is_instance_valid(bear) and bear.is_alive():
+		bear_pos = bear.global_position
+
+	for animal in animals:
+		if not is_instance_valid(animal):
+			continue
+		var near_player := false
+		for p in active_players:
+			if not is_instance_valid(p) or not p.alive:
+				continue
+			if animal.global_position.distance_squared_to(p.global_position) <= active_radius_sq:
+				near_player = true
+				break
+		var near_bear := bear_pos != Vector3.INF 			and animal.global_position.distance_squared_to(bear_pos) <= bear_radius_sq
+		animal.simulation_suspended = not near_player and not near_bear
+
+
 func _process(delta: float) -> void:
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = float(SOLARAPerformance.current().wildlife_lod_interval)
+		_update_simulation_lod()
 	if puppet_mode:
 		return
 	_update_schools(delta)
@@ -351,10 +401,13 @@ func _process(delta: float) -> void:
 	for i in range(_corpses.size() - 1, -1, -1):
 		_corpses[i][1] -= delta
 		if _corpses[i][1] <= 0.0:
-			var a: Animal = _corpses[i][0]
-			if is_instance_valid(a):
-				animals.erase(a)
-				a.queue_free()
+			# A test or a scene teardown may free an animal before its corpse
+			# timer expires. Check the Variant before assigning a typed Object.
+			var corpse_ref: Variant = _corpses[i][0]
+			if is_instance_valid(corpse_ref) and corpse_ref is Animal:
+				var corpse: Animal = corpse_ref
+				animals.erase(corpse)
+				corpse.queue_free()
 			_corpses.remove_at(i)
 
 	for i in range(_respawns.size() - 1, -1, -1):

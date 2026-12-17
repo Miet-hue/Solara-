@@ -13,6 +13,7 @@ var prompt_label: Label
 var warning_label: Label
 var vignette: ColorRect
 var vitals_panel: PanelContainer
+var combat_vitals_panel: PanelContainer
 var bag_label: Label
 var status_label: Label
 var game_over: PanelContainer
@@ -22,11 +23,34 @@ var net_label: Label
 var fade: ColorRect
 var inv_label: Label
 var hotbar_label: Label
+signal hotbar_select_requested(slot_index: int)
+signal mobile_move_changed(value: Vector2)
+signal mobile_look_delta(value: Vector2)
+signal mobile_action_requested
+
+var _move_touch := -1
+var _look_touch := -1
+var _mobile_move := Vector2.ZERO
+var _joystick_base: Panel
+var _joystick_knob: Panel
+var _mobile_action_button: Button
+var _mobile_controls: Array[Control] = []
+
+var hotbar_panel: PanelContainer
+var hotbar_slots: Array[Button] = []
+var hotbar_slot_labels: Array[Label] = []
+var hotbar_slot_icons: Array[TextureRect] = []
+var hud_toggle_button: Button
+var _hotbar_items: Array[String] = []
+var _selected_slot := 0
 var crosshair: Label
 var side_panel: PanelContainer
 var side_label: Label
 var stats_panel: PanelContainer
 var hint_label: Label
+var backpack_panel: PanelContainer
+var backpack_label: Label
+var backpack_open := false
 
 ## 0 = compact (a small "H  controls" hint), 1 = controls shown, 2 = HUD hidden.
 var hud_mode := 0
@@ -53,9 +77,7 @@ const SURVIVAL_HELP := """FOREST WORLD - SURVIVAL
   Tab              crafting
   B                build mode  (wheel = piece)
   Q                eat (best food first)
-  X                drink from your bottle
   Z                use a bandage
-  C + E            drink at the lake
   T                toggle day-night cycle
   M                mute / unmute audio
   H                controls / hide HUD
@@ -66,7 +88,7 @@ const SURVIVAL_HELP := """FOREST WORLD - SURVIVAL
   for branches, craft an axe, fell trees for
   logs, saw logs into planks and build.
   Walls keep the bear out; a roof, lean-to or
-  campfire keeps you warm when it rains.
+  campfire is a safe place to rest.
   Search abandoned cabins for supplies and
   weapons. Cook meat and fish on a fire -
   raw food can make you sick."""
@@ -127,12 +149,12 @@ func _ready() -> void:
 	# Pinned to the top-right corner; grows leftward as the text gets wider.
 	var right := PanelContainer.new()
 	stats_panel = right
-	right.add_theme_stylebox_override("panel", _bg())
-	right.anchor_left = 1.0
-	right.anchor_right = 1.0
-	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right.offset_left = -16
-	right.offset_right = -16
+	right.add_theme_stylebox_override("panel", _bg(0.58))
+	right.anchor_left = 0.0
+	right.anchor_right = 0.0
+	right.grow_horizontal = Control.GROW_DIRECTION_END
+	right.offset_left = 16
+	right.offset_right = 204
 	right.offset_top = 16
 	right.offset_bottom = 16
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -207,6 +229,10 @@ func _ready() -> void:
 	add_child(net_label)
 
 	_build_vitals()
+	_build_hotbar()
+	_build_hud_toggle()
+	_build_backpack()
+	_build_mobile_controls()
 	_build_game_over()
 
 	fade = ColorRect.new()
@@ -240,6 +266,26 @@ func _centred_label(top: float, size: int, col: Color) -> Label:
 
 
 func _build_vitals() -> void:
+	# Combat HUD: health and stamina sit beside the F3 readout at the top-left.
+	combat_vitals_panel = PanelContainer.new()
+	combat_vitals_panel.name = "TopLeftCombatVitals"
+	combat_vitals_panel.add_theme_stylebox_override("panel", _bg(0.58))
+	combat_vitals_panel.anchor_left = 0.0
+	combat_vitals_panel.anchor_right = 0.0
+	combat_vitals_panel.offset_left = 216
+	combat_vitals_panel.offset_right = 424
+	combat_vitals_panel.offset_top = 16
+	combat_vitals_panel.offset_bottom = 78
+	combat_vitals_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(combat_vitals_panel)
+
+	var combat_box := VBoxContainer.new()
+	combat_box.add_theme_constant_override("separation", 5)
+	combat_vitals_panel.add_child(combat_box)
+	_add_compact_bar(combat_box, "health", "VIDA", Color(0.90, 0.20, 0.18))
+	_add_compact_bar(combat_box, "stamina", "ENERGIA", Color(0.96, 0.76, 0.20))
+
+	# Survival needs and inventory remain grouped at the lower-left.
 	vitals_panel = PanelContainer.new()
 	vitals_panel.add_theme_stylebox_override("panel", _bg())
 	vitals_panel.anchor_top = 1.0
@@ -254,12 +300,7 @@ func _build_vitals() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	vitals_panel.add_child(box)
-
-	_add_bar(box, "health", "HEALTH", Color(0.86, 0.22, 0.20))
-	_add_bar(box, "stamina", "STAMINA", Color(0.92, 0.78, 0.26))
 	_add_bar(box, "hunger", "FOOD", Color(0.88, 0.52, 0.20))
-	_add_bar(box, "thirst", "WATER", Color(0.30, 0.78, 0.86))
-	_add_bar(box, "warmth", "WARMTH", Color(0.35, 0.62, 0.95))
 
 	inv_label = Label.new()
 	inv_label.add_theme_color_override("font_color", Color(0.93, 0.90, 0.80))
@@ -267,10 +308,9 @@ func _build_vitals() -> void:
 	_outline(inv_label)
 	box.add_child(inv_label)
 
+	# Inventory summary remains in the status panel; the equipment bar is
+	# rendered separately at the bottom centre for clear in-world visibility.
 	hotbar_label = Label.new()
-	hotbar_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
-	hotbar_label.add_theme_font_size_override("font_size", 12)
-	_outline(hotbar_label)
 	box.add_child(hotbar_label)
 
 	bag_label = Label.new()
@@ -284,6 +324,293 @@ func _build_vitals() -> void:
 	status_label.add_theme_font_size_override("font_size", 12)
 	_outline(status_label)
 	box.add_child(status_label)
+
+
+func _build_hotbar() -> void:
+	hotbar_panel = PanelContainer.new()
+	hotbar_panel.name = "FiveSlotHotbar"
+	hotbar_panel.anchor_left = 0.5
+	hotbar_panel.anchor_right = 0.5
+	hotbar_panel.anchor_top = 1.0
+	hotbar_panel.anchor_bottom = 1.0
+	hotbar_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hotbar_panel.offset_left = -205
+	hotbar_panel.offset_right = 205
+	hotbar_panel.offset_top = -78
+	hotbar_panel.offset_bottom = -12
+	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	hotbar_panel.add_theme_stylebox_override("panel", _bg(0.58))
+	add_child(hotbar_panel)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 7)
+	hotbar_panel.add_child(row)
+	for i in 5:
+		var slot := Button.new()
+		slot.name = "HotbarSlot%d" % (i + 1)
+		slot.custom_minimum_size = Vector2(58, 62)
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.add_theme_stylebox_override("normal", _hotbar_style(i == _selected_slot))
+		slot.add_theme_stylebox_override("hover", _hotbar_style(true))
+		slot.add_theme_stylebox_override("pressed", _hotbar_style(true))
+		slot.add_theme_stylebox_override("disabled", _hotbar_style(false))
+		slot.pressed.connect(_on_hotbar_slot_pressed.bind(i))
+		row.add_child(slot)
+
+		var icon := TextureRect.new()
+		icon.name = "ItemIcon"
+		icon.position = Vector2(14, 3)
+		icon.size = Vector2(30, 30)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(icon)
+
+		var label := Label.new()
+		label.position = Vector2(1, 34)
+		label.size = Vector2(56, 24)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_font_size_override("font_size", 9)
+		label.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
+		_outline(label)
+		slot.add_child(label)
+		hotbar_slots.append(slot)
+		hotbar_slot_labels.append(label)
+		hotbar_slot_icons.append(icon)
+
+
+func _build_hud_toggle() -> void:
+	hud_toggle_button = Button.new()
+	hud_toggle_button.name = "HudVisibilityToggle"
+	hud_toggle_button.text = "HUD ON"
+	hud_toggle_button.anchor_left = 1.0
+	hud_toggle_button.anchor_right = 1.0
+	hud_toggle_button.offset_left = -260
+	hud_toggle_button.offset_right = -190
+	hud_toggle_button.offset_top = 16
+	hud_toggle_button.offset_bottom = 48
+	hud_toggle_button.focus_mode = Control.FOCUS_NONE
+	hud_toggle_button.pressed.connect(toggle_hud_visibility)
+	add_child(hud_toggle_button)
+
+
+
+## Touch controls are built at runtime so the same scene works on desktop and Android.
+func _build_mobile_controls() -> void:
+	var mobile := OS.has_feature("android") or OS.has_feature("ios")
+	if not mobile:
+		return
+	_joystick_base = Panel.new()
+	_joystick_base.name = "VirtualJoystick"
+	_joystick_base.anchor_top = 1.0
+	_joystick_base.anchor_bottom = 1.0
+	_joystick_base.offset_left = 24
+	_joystick_base.offset_right = 164
+	_joystick_base.offset_top = -174
+	_joystick_base.offset_bottom = -34
+	_joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joystick_base.add_theme_stylebox_override("panel", _touch_disc(Color(0.12, 0.18, 0.20, 0.62)))
+	add_child(_joystick_base)
+	_mobile_controls.append(_joystick_base)
+
+	_joystick_knob = Panel.new()
+	_joystick_knob.name = "VirtualJoystickKnob"
+	_joystick_knob.position = Vector2(44, 44)
+	_joystick_knob.size = Vector2(52, 52)
+	_joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joystick_knob.add_theme_stylebox_override("panel", _touch_disc(Color(0.78, 0.84, 0.76, 0.82)))
+	_joystick_base.add_child(_joystick_knob)
+
+	_mobile_action_button = _make_touch_button("AÇÃO", Vector2(-104, -132), Vector2(86, 86))
+	_mobile_action_button.name = "MobileAction"
+	_mobile_action_button.pressed.connect(func() -> void: mobile_action_requested.emit())
+	var jump := _make_touch_button("PULAR", Vector2(-205, -205), Vector2(78, 62))
+	jump.name = "MobileJump"
+	jump.button_down.connect(func() -> void: Input.action_press("jump"))
+	jump.button_up.connect(func() -> void: Input.action_release("jump"))
+	var crouch := _make_touch_button("AGACHAR", Vector2(-104, -225), Vector2(86, 62))
+	crouch.name = "MobileCrouch"
+	crouch.button_down.connect(func() -> void: Input.action_press("crouch"))
+	crouch.button_up.connect(func() -> void: Input.action_release("crouch"))
+	var sprint := _make_touch_button("CORRER", Vector2(-205, -132), Vector2(86, 62))
+	sprint.name = "MobileSprint"
+	sprint.button_down.connect(func() -> void: Input.action_press("sprint"))
+	sprint.button_up.connect(func() -> void: Input.action_release("sprint"))
+	var bag := _make_touch_button("MOCHILA", Vector2(-104, -304), Vector2(86, 54))
+	bag.name = "MobileBackpack"
+	bag.pressed.connect(toggle_backpack)
+	var camera_button := _make_touch_button("CÂMERA", Vector2(-205, -304), Vector2(86, 54))
+	camera_button.name = "MobileCameraMode"
+	camera_button.pressed.connect(func() -> void: mobile_camera_requested.emit())
+	_mobile_shift_lock_button = _make_touch_button("LOCK: OFF", Vector2(-205, -374), Vector2(86, 54))
+	_mobile_shift_lock_button.name = "MobileShiftLock"
+	_mobile_shift_lock_button.pressed.connect(func() -> void: mobile_shift_lock_requested.emit())
+	for control in [jump, crouch, sprint, bag, camera_button, _mobile_shift_lock_button]:
+		_mobile_controls.append(control)
+
+
+signal mobile_camera_requested
+signal mobile_shift_lock_requested
+var _mobile_shift_lock_button: Button
+
+
+func _touch_disc(col: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = col
+	style.set_corner_radius_all(70)
+	style.set_border_width_all(2)
+	style.border_color = Color(0.9, 0.94, 0.9, 0.55)
+	return style
+
+
+func _make_touch_button(caption: String, bottom_right: Vector2, button_size: Vector2) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = bottom_right.x
+	button.offset_right = bottom_right.x + button_size.x
+	button.offset_top = bottom_right.y
+	button.offset_bottom = bottom_right.y + button_size.y
+	button.custom_minimum_size = button_size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_stylebox_override("normal", _touch_disc(Color(0.08, 0.12, 0.14, 0.78)))
+	button.add_theme_stylebox_override("pressed", _touch_disc(Color(0.35, 0.48, 0.32, 0.92)))
+	add_child(button)
+	return button
+
+
+func _input(event: InputEvent) -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0 or _joystick_base == null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if event.position.x < viewport_size.x * 0.43 and event.position.y > viewport_size.y * 0.38 and _move_touch == -1:
+				_move_touch = event.index
+				_update_virtual_stick(event.position, viewport_size)
+			elif event.position.x > viewport_size.x * 0.43 and event.position.x < viewport_size.x * 0.78 and event.position.y < viewport_size.y * 0.78 and _look_touch == -1:
+				_look_touch = event.index
+		else:
+			if event.index == _move_touch:
+				_move_touch = -1
+				_mobile_move = Vector2.ZERO
+				_joystick_knob.position = Vector2(44, 44)
+				mobile_move_changed.emit(Vector2.ZERO)
+			if event.index == _look_touch:
+				_look_touch = -1
+	elif event is InputEventScreenDrag:
+		if event.index == _move_touch:
+			_update_virtual_stick(event.position, viewport_size)
+		elif event.index == _look_touch:
+			mobile_look_delta.emit(event.relative)
+
+
+func _update_virtual_stick(point: Vector2, viewport_size: Vector2) -> void:
+	var center := Vector2(94.0, viewport_size.y - 104.0)
+	var delta := point - center
+	var radius := 58.0
+	if delta.length() > radius:
+		delta = delta.normalized() * radius
+	_mobile_move = delta / radius
+	_joystick_knob.position = Vector2(44, 44) + delta * (44.0 / radius)
+	mobile_move_changed.emit(_mobile_move)
+
+
+func set_mobile_shift_lock(enabled: bool) -> void:
+	if is_instance_valid(_mobile_shift_lock_button):
+		_mobile_shift_lock_button.text = "LOCK: ON" if enabled else "LOCK: OFF"
+
+
+func set_mobile_action_label(item: String) -> void:
+	if not is_instance_valid(_mobile_action_button):
+		return
+	match item:
+		"axe": _mobile_action_button.text = "MACHADO"
+		"pickaxe": _mobile_action_button.text = "PICARETA"
+		"rod": _mobile_action_button.text = "SOCO"
+		_: _mobile_action_button.text = "ATACAR"
+
+
+
+func _hotbar_style(selected: bool) -> StyleBoxFlat:
+	var style := _bg(0.72 if selected else 0.38)
+	style.set_border_width_all(2 if selected else 1)
+	style.border_color = Color(0.96, 0.76, 0.30, 0.95) if selected else Color(0.75, 0.79, 0.82, 0.55)
+	style.set_corner_radius_all(7)
+	return style
+
+
+func _update_hotbar(items: Array, selected_item: String) -> void:
+	_hotbar_items.clear()
+	for item in items:
+		if _hotbar_items.size() >= 5:
+			break
+		_hotbar_items.append(String(item))
+	_selected_slot = _hotbar_items.find(selected_item)
+	set_mobile_action_label(selected_item)
+	for i in 5:
+		var item := _hotbar_items[i] if i < _hotbar_items.size() else ""
+		var display := Items.label(item) if item != "" else "Vazio"
+		if item != "" and Items.TOOLS.has(item):
+			display = String(Items.TOOLS[item].label)
+		hotbar_slot_labels[i].text = "%d  %s" % [i + 1, display]
+		var icon_path := _hotbar_icon_path(item)
+		hotbar_slot_icons[i].texture = load(icon_path) as Texture2D if item != "" else null
+		var style := _hotbar_style(i == _selected_slot)
+		hotbar_slots[i].add_theme_stylebox_override("normal", style)
+		hotbar_slots[i].add_theme_stylebox_override("hover", _hotbar_style(true))
+		hotbar_slots[i].disabled = item == ""
+
+
+func _hotbar_icon_path(item: String) -> String:
+	var known := ["axe", "pickaxe", "hatchet", "knife", "spear", "bow", "rock", "bandage"]
+	if known.has(item):
+		return "res://assets/hud/icons/%s.svg" % item
+	return "res://assets/hud/icons/resource.svg"
+
+
+func _on_hotbar_slot_pressed(slot_index: int) -> void:
+	if slot_index >= 0 and slot_index < _hotbar_items.size():
+		hotbar_select_requested.emit(slot_index)
+
+
+func _add_compact_bar(parent: Control, key: String, title: String, col: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(54, 0)
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.92))
+	_outline(label)
+	row.add_child(label)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(118, 8)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	bar.value = 100.0
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0, 0, 0, 0.42)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	row.add_child(bar)
+	_bars[key] = [bar, fg, col]
 
 
 func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
@@ -315,6 +642,87 @@ func _add_bar(parent: Control, key: String, title: String, col: Color) -> void:
 	bar.add_theme_stylebox_override("fill", fg)
 	row.add_child(bar)
 	_bars[key] = [bar, fg, col]
+
+
+
+## Inventory overlay reads the player's live inventory; it never owns item state.
+func _build_backpack() -> void:
+	backpack_panel = PanelContainer.new()
+	backpack_panel.name = "BackpackPanel"
+	backpack_panel.set_anchors_preset(Control.PRESET_CENTER)
+	backpack_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	backpack_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	backpack_panel.offset_left = -190
+	backpack_panel.offset_right = 190
+	backpack_panel.offset_top = -190
+	backpack_panel.offset_bottom = 190
+	backpack_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	backpack_panel.add_theme_stylebox_override("panel", _bg(0.92))
+	backpack_panel.visible = false
+	add_child(backpack_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	backpack_panel.add_child(box)
+
+	var title := Label.new()
+	title.text = "MOCHILA  |  INVENTÁRIO"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.62))
+	box.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(340, 250)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+
+	backpack_label = Label.new()
+	backpack_label.name = "BackpackContents"
+	backpack_label.custom_minimum_size = Vector2(330, 0)
+	backpack_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	backpack_label.add_theme_font_size_override("font_size", 15)
+	backpack_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.92))
+	scroll.add_child(backpack_label)
+
+	var close_button := Button.new()
+	close_button.text = "FECHAR  (I)"
+	close_button.pressed.connect(toggle_backpack)
+	box.add_child(close_button)
+
+
+func toggle_backpack() -> void:
+	backpack_open = not backpack_open
+	backpack_panel.visible = backpack_open
+	if backpack_open:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _update_backpack(p: PlayerController) -> void:
+	if not backpack_open:
+		return
+	var lines := ["RECURSOS E CONSUMÍVEIS"]
+	var found := false
+	for key in Items.LABELS:
+		var amount := int(p.inv.get(key, 0))
+		if amount > 0:
+			lines.append("• %s  × %d" % [Items.label(key), amount])
+			found = true
+	if not found:
+		lines.append("Nenhum recurso carregado")
+	lines.append("")
+	lines.append("FERRAMENTAS")
+	var tool_found := false
+	for key in Items.TOOLS:
+		if p.tools.has(key):
+			lines.append("• %s  |  durabilidade: %d/%d" % [
+				Items.label(key), int(p.tools[key]), int(Items.TOOLS[key].uses)])
+			tool_found = true
+	if not tool_found:
+		lines.append("Nenhuma ferramenta")
+	lines.append("")
+	lines.append("Equipado: %s" % Items.label(p.held))
+	backpack_label.text = "\n".join(lines)
 
 
 func _build_game_over() -> void:
@@ -385,30 +793,56 @@ func toggle_help() -> void:
 	_apply_hud_mode()
 
 
+## Persistent touch control: hides the HUD but remains available to restore it.
+func toggle_hud_visibility() -> void:
+	hud_mode = 0 if hud_mode == 2 else 2
+	_apply_hud_mode()
+
+
 func _apply_hud_mode() -> void:
+	var hud_visible := hud_mode != 2
 	help_panel.visible = hud_mode == 1
 	hint_label.visible = hud_mode == 0
-	stats_panel.visible = hud_mode != 2
-	vitals_panel.visible = hud_mode != 2 and _survival
+	stats_panel.visible = hud_visible
+	vitals_panel.visible = hud_visible and _survival
+	combat_vitals_panel.visible = hud_visible and _survival
+	hotbar_panel.visible = hud_visible and _survival
+	crosshair.visible = hud_visible
+	prompt_label.visible = hud_visible and prompt_label.text != ""
+	warning_label.visible = hud_visible and warning_label.text != ""
+	side_panel.visible = hud_visible and side_label.text != ""
+	compass_label.visible = hud_visible and compass_label.text != ""
+	net_label.visible = hud_visible and net_label.text != ""
+	toast_label.visible = hud_visible
+	hud_toggle_button.visible = true
+	hud_toggle_button.text = "HUD ON" if hud_visible else "HUD OFF"
+	for control in _mobile_controls:
+		control.visible = hud_visible
+	if not hud_visible:
+		backpack_open = false
+		backpack_panel.visible = false
 
 
 func toast(text: String) -> void:
 	toast_label.text = text
+	toast_label.visible = hud_mode != 2
 	toast_label.modulate.a = 1.0
 	_toast_t = 3.5
 
 
 func set_stats(lines: String) -> void:
 	stats_label.text = lines
+	stats_panel.visible = hud_mode != 2 and lines != ""
 
 
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
+	prompt_label.visible = hud_mode != 2 and text != ""
 
 
 func set_warning(text: String) -> void:
 	warning_label.text = text
-	warning_label.visible = text != ""
+	warning_label.visible = hud_mode != 2 and text != ""
 
 
 func flash_hurt(amount: float) -> void:
@@ -419,8 +853,6 @@ func set_vitals(p: PlayerController) -> void:
 	_set_bar("health", p.health, p.health < 30.0)
 	_set_bar("stamina", p.stamina, p.exhausted)
 	_set_bar("hunger", p.hunger, p.hunger < 20.0)
-	_set_bar("warmth", p.warmth, p.warmth < 20.0)
-	_set_bar("thirst", p.thirst, p.thirst < 20.0)
 
 	var inv_text := "Rocks %d   Branches %d   Logs %d   Planks %d" % [
 		p.inv.rock, p.inv.branch, p.inv.log, p.inv.plank]
@@ -429,8 +861,6 @@ func set_vitals(p: PlayerController) -> void:
 		extras.append("Bandages %d" % p.inv.bandage)
 	if int(p.inv.arrow) > 0:
 		extras.append("Arrows %d" % p.inv.arrow)
-	if int(p.inv.bottle) > 0:
-		extras.append("Water %d/%d" % [p.water_sips, int(p.inv.bottle) * PlayerController.SIPS_PER_BOTTLE])
 	if not extras.is_empty():
 		inv_text += "\n" + "   ".join(extras)
 	inv_label.text = inv_text
@@ -443,6 +873,8 @@ func set_vitals(p: PlayerController) -> void:
 			name = "%s (%d)" % [item, p.tools[item]]
 		slots.append(("[%d %s]" if item == p.held else " %d %s ") % [i + 1, name])
 	hotbar_label.text = " ".join(slots)
+	_update_hotbar(bar, p.held)
+	_update_backpack(p)
 
 	var food := []
 	for k in Items.FOOD:
@@ -460,22 +892,14 @@ func set_vitals(p: PlayerController) -> void:
 		status.append("exhausted")
 	if p.hunger <= 0.0:
 		status.append("starving")
-	if p.thirst <= 0.0:
-		status.append("DEHYDRATED")
 	if p.bleeding > 0.0:
 		status.append("BLEEDING (Z)")
 	if p.sick > 0.0:
 		status.append("food poisoning")
 	if p.swimming and p.stamina <= 0.0:
 		status.append("DROWNING")
-	if p.fire_heat > 0.0:
-		status.append("by the fire")
 	elif p.sheltered:
 		status.append("sheltered")
-	if p.warmth <= 0.0:
-		status.append("FREEZING")
-	elif p.warmth < 30.0:
-		status.append("cold")
 	status_label.text = "  ".join(status)
 
 	# A low, steady red pulse when badly hurt.
@@ -498,7 +922,7 @@ func _set_bar(key: String, value: float, alarm: bool) -> void:
 ## The crafting list or build palette, pinned to the right edge.
 func set_side_panel(text: String) -> void:
 	side_label.text = text
-	side_panel.visible = text != ""
+	side_panel.visible = hud_mode != 2 and text != ""
 
 
 func set_net(text: String) -> void:

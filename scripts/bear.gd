@@ -378,8 +378,24 @@ func _wall_toward_player(delta: float) -> bool:
 	return true
 
 
-static func _alive(n: Node3D) -> bool:
-	return n != null and is_instance_valid(n) and n.call("is_alive")
+static func _alive(n: Variant) -> bool:
+	# Targets can be freed by damage/departing peers between physics ticks.
+	# Accept Variant so GDScript can validate the instance before enforcing
+	# Node3D-specific access; a typed Node3D parameter rejects stale objects
+	# before this guard can run.
+	if n == null or not is_instance_valid(n):
+		return false
+	if not (n is Node3D):
+		return false
+	if n.is_queued_for_deletion():
+		return false
+	if n is PlayerController:
+		return (n as PlayerController).alive
+	if n is RemotePlayer:
+		return (n as RemotePlayer).alive
+	if n is Animal:
+		return (n as Animal).alive
+	return n.has_method("is_alive") and bool(n.call("is_alive"))
 
 
 func _hunting_player() -> bool:
@@ -479,13 +495,25 @@ func _land_hit() -> void:
 			manager.build.damage(wall, WALL_DAMAGE)
 		return
 	if not _alive(target):
+		target = null
+		state = State.PATROL
+		_attack_t = -1.0
 		return
 	if global_position.distance_to(target.global_position) > ATTACK_RANGE * 1.9:
 		return
 	var at: Vector3 = target.global_position
 	var victim := target
 	var dmg := PLAYER_DAMAGE if _hunting_player() else ATTACK_DAMAGE
-	victim.call("take_damage", dmg, global_position)
+	# Avoid dynamic Object.call() on remote avatars during the physics tick:
+	# typed dispatch prevents a stale lambda/callable capture when peers leave.
+	if victim is RemotePlayer:
+		(victim as RemotePlayer).take_damage(dmg, global_position)
+	elif victim is PlayerController:
+		(victim as PlayerController).take_damage(dmg, global_position)
+	elif victim is Animal:
+		(victim as Animal).take_damage(dmg, global_position)
+	else:
+		return
 	struck.emit(victim, at)
 	if not _alive(victim):
 		made_kill.emit(victim)

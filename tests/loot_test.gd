@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Headless playtest: ruins & loot, combat, bear flee/death/respawn, bow,
-## hunting, cooking, drinking, bleeding, sleeping, compass.
+## hunting, cooking, bleeding, sleeping, compass.
 
 var world
 var p: PlayerController
@@ -32,10 +32,12 @@ func put(at: Vector3) -> void:
 
 
 func aim_at(point: Vector3) -> void:
-	var eye := p.global_position + Vector3(0, p.HEAD_STAND, 0)
-	var d := point - eye
-	p.rotation.y = atan2(-d.x, -d.z)
-	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	# Drive the same yaw/pitch controls used by the real third-person camera.
+	# World._view() then compensates for the spring-arm parallax.
+	var delta := point - p.head.global_position
+	var flat := Vector2(delta.x, delta.z).length()
+	p.rotation.y = atan2(-delta.x, -delta.z)
+	p.pitch = atan2(delta.y, maxf(flat, 0.001))
 	p.head.rotation.x = p.pitch
 
 
@@ -228,38 +230,6 @@ func _run() -> void:
 	check(sick_seen, "raw food can give you food poisoning")
 	p.sick = 0.0
 	p.inv.raw_trout = 0
-
-	# --- water ---------------------------------------------------------------------
-	print("WATER")
-	var shore := Vector3.ZERO
-	for deg in range(0, 360, 5):
-		var a := deg_to_rad(float(deg))
-		for r in int(ter.lake_radius * 6.0):
-			var q2: Vector2 = ter.lake_center + Vector2(cos(a), sin(a)) * (r * 0.25)
-			var dep := ter.water_depth(q2.x, q2.y)
-			if dep > 0.3 and dep < 0.7:
-				shore = Vector3(q2.x, ter.sample_height(q2.x, q2.y) + 0.2, q2.y)
-				break
-		if shore != Vector3.ZERO:
-			break
-	put(shore)
-	await wait(0.4)
-	p.thirst = 20.0
-	p.inv.bottle = 1
-	p.water_sips = 0
-	p.equip("knife")
-	print("  water prompt: '%s'" % world._prompt())
-	world._interact()
-	check(p.thirst > 50.0, "drank from the lake (thirst %.0f)" % p.thirst)
-	check(p.water_sips == PlayerController.SIPS_PER_BOTTLE, "bottle filled (%d sips)" % p.water_sips)
-	p.thirst = 40.0
-	check(p.drink_bottle() and p.thirst > 60.0, "drinking from the bottle")
-	p.thirst = 0.0
-	var h0: float = p.health
-	await wait(1.0)
-	check(p.health < h0, "no water hurts (%.1f -> %.1f)" % [h0, p.health])
-	p.thirst = 100.0
-	p.health = 100.0
 
 	# --- bleeding ----------------------------------------------------------------------
 	print("BLEEDING")

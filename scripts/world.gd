@@ -24,6 +24,8 @@ const SURVIVAL_START_HOUR := 7.5
 const SAFE_SPAWN_FROM_BEAR := 120.0
 const SAVE_PATH := "user://forest_world.cfg"
 
+var performance: Dictionary = SOLARAPerformance.current()
+
 var terrain: ForestTerrain
 var wildlife: WildlifeManager
 var player: PlayerController
@@ -35,6 +37,7 @@ var build: BuildSystem
 var weather: Weather
 var ruins: Ruins
 var net: NetSync
+var mit: MitAuditor
 
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -102,6 +105,10 @@ func _ready() -> void:
 	player.audio = audio
 	player.terrain = terrain
 	player.setup_rod(wildlife)
+	# Starter kit: own both gathering tools and begin with the axe equipped.
+	player.tools["axe"] = int(Items.TOOLS["axe"].uses)
+	player.tools["pickaxe"] = int(Items.TOOLS["pickaxe"].uses)
+	player.equip("axe")
 	trees.audio = audio
 
 	rocks = LooseRocks.new()
@@ -130,6 +137,18 @@ func _ready() -> void:
 	hud = ForestHUD.new()
 	hud.name = "HUD"
 	add_child(hud)
+	hud.hotbar_select_requested.connect(_on_hotbar_select_requested)
+	hud.mobile_move_changed.connect(player.set_mobile_move)
+	hud.mobile_look_delta.connect(player.apply_mobile_look)
+	hud.mobile_action_requested.connect(_on_mobile_action_requested)
+	hud.mobile_camera_requested.connect(player.cycle_camera_mode)
+	hud.mobile_shift_lock_requested.connect(_toggle_mobile_shift_lock)
+	hud.set_mobile_shift_lock(player.shift_lock_enabled)
+
+	mit = MitAuditor.new()
+	mit.name = "MIT"
+	add_child(mit)
+	mit.setup(self)
 
 	player.hurt.connect(_on_player_hurt)
 	player.died.connect(_on_player_died)
@@ -165,7 +184,7 @@ func _ready() -> void:
 		hud.toast("Survive. Fish the lake to eat (E), and stay away from the bear.")
 
 	_update_sun()
-	print("Forest World generated in %d ms" % (Time.get_ticks_msec() - t0))
+	print("SOLARA world generated in %d ms | profile=%s | trees=%d grass=%d" % [Time.get_ticks_msec() - t0, "mobile" if SOLARAPerformance.is_mobile() else "desktop", performance.tree_target, performance.grass_target])
 
 
 # --- lighting & atmosphere ----------------------------------------------------
@@ -190,11 +209,11 @@ func _build_environment() -> void:
 	env.tonemap_white = 3.0
 	env.tonemap_exposure = 1.0
 
-	env.ssao_enabled = true
+	env.ssao_enabled = bool(performance.ssao)
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 1.6
 
-	env.glow_enabled = true
+	env.glow_enabled = bool(performance.glow)
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.06
 	env.glow_hdr_threshold = 1.05
@@ -212,7 +231,7 @@ func _build_environment() -> void:
 
 	# Just enough to catch shafts of sun between the trunks - any denser and
 	# it bleaches the whole palette.
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = bool(performance.volumetric_fog)
 	env.volumetric_fog_density = 0.0022
 	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.92)
 	env.volumetric_fog_length = 90.0
@@ -230,9 +249,9 @@ func _build_environment() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 260.0
+	sun.shadow_enabled = bool(performance.sun_shadows)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(performance.shadow_splits) == 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = float(performance.shadow_distance)
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.16
 	sun.directional_shadow_split_3 = 0.42
@@ -294,9 +313,10 @@ func _update_sun() -> void:
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(ForestTerrain.SIZE, ForestTerrain.SIZE)
-	plane.subdivide_width = 140
-	plane.subdivide_depth = 140
+	var ocean_size := maxf(ForestTerrain.SIZE, float(performance.ocean_size))
+	plane.size = Vector2(ocean_size, ocean_size)
+	plane.subdivide_width = int(performance.water_subdivisions)
+	plane.subdivide_depth = int(performance.water_subdivisions)
 
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/water.gdshader")
@@ -308,8 +328,8 @@ func _build_water() -> void:
 	mi.position = Vector3(0, ForestTerrain.WATER_LEVEL, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(
-		Vector3(-ForestTerrain.HALF, -2.0, -ForestTerrain.HALF),
-		Vector3(ForestTerrain.SIZE, 4.0, ForestTerrain.SIZE))
+		Vector3(-ocean_size * 0.5, -2.0, -ocean_size * 0.5),
+		Vector3(ocean_size, 4.0, ocean_size))
 	add_child(mi)
 
 
@@ -381,6 +401,19 @@ func _upright(pos: Vector3, yaw: float, s: Vector3, tilt := 0.0) -> Transform3D:
 	return Transform3D(b.scaled(s), pos)
 
 
+
+func _stratified_xz(index: int, divisions: int, margin: float) -> Vector2:
+	var safe_divisions := maxi(divisions, 1)
+	var cell_x := index % safe_divisions
+	var cell_z := int(index / safe_divisions)
+	var span := ForestTerrain.SIZE - margin * 2.0
+	var cell_size := span / float(safe_divisions)
+	return Vector2(
+		-ForestTerrain.HALF + margin + (float(cell_x) + _rng.randf()) * cell_size,
+		-ForestTerrain.HALF + margin + (float(cell_z) + _rng.randf()) * cell_size
+	)
+
+
 func _build_forest() -> void:
 	var pines := []
 	var broads := []
@@ -389,18 +422,24 @@ func _build_forest() -> void:
 
 	_tree_body = StaticBody3D.new()
 	_tree_body.name = "TreeColliders"
+	_tree_body.collision_layer = 1
+	_tree_body.collision_mask = 1
 	add_child(_tree_body)
 
 	trees = TreeRegistry.new()
 	trees.name = "Trees"
 	add_child(trees)
 
+	var tree_target := int(performance.tree_target)
 	var placed := 0
 	var attempts := 0
-	while placed < TREE_TARGET and attempts < TREE_TARGET * 25:
+	var tree_attempt_limit := tree_target * 25
+	var tree_grid := ceili(sqrt(float(tree_attempt_limit)))
+	while placed < tree_target and attempts < tree_attempt_limit:
+		var point := _stratified_xz(attempts, tree_grid, 6.0)
 		attempts += 1
-		var x := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 6.0, ForestTerrain.HALF - 6.0)
+		var x := point.x
+		var z := point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL + 2.0 or h > 52.0:
 			continue
@@ -408,8 +447,6 @@ func _build_forest() -> void:
 		if nrm.y < 0.84:
 			continue
 		var dens := terrain.forest_density(x, z)
-		if _rng.randf() > dens * 1.35:
-			continue
 
 		var pos := Vector3(x, h - 0.25, z)
 		var yaw := _rng.randf_range(0.0, TAU)
@@ -435,17 +472,22 @@ func _build_forest() -> void:
 		placed += 1
 
 	# scattered deadwood
-	for i in STUMP_TARGET:
-		var p := terrain.random_walkable_point(_rng, 12)
-		if p == Vector3.ZERO:
+	var stump_grid := ceili(sqrt(float(int(performance.stump_target) * 8)))
+	for i in int(performance.stump_target) * 8:
+		if stumps.size() >= int(performance.stump_target):
+			break
+		var stump_point := _stratified_xz(i, stump_grid, 5.0)
+		var stump_height := terrain.sample_height(stump_point.x, stump_point.y)
+		if stump_height < ForestTerrain.WATER_LEVEL + 1.2 or stump_height > 46.0 or terrain.sample_normal(stump_point.x, stump_point.y).y < 0.80:
 			continue
+		var p := Vector3(stump_point.x, stump_height, stump_point.y)
 		stumps.append([_upright(p - Vector3(0, 0.15, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.4), 0.15), _tint(0.95, 0.15)])
 
-	_scatter_layer("Pines", Flora.pine(), pines, 8, 0.0, true)
-	_scatter_layer("Broadleaves", Flora.broadleaf(), broads, 8, 0.0, true)
-	_scatter_layer("Birches", Flora.birch(), birches, 8, 0.0, true)
-	_scatter_layer("Stumps", Flora.stump(), stumps, 8, 260.0, true)
+	_scatter_layer("Pines", Flora.pine(), pines, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Broadleaves", Flora.broadleaf(), broads, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Birches", Flora.birch(), birches, 8, float(performance.tree_view), bool(performance.foliage_shadows))
+	_scatter_layer("Stumps", Flora.stump(), stumps, 8, 180.0 if SOLARAPerformance.is_mobile() else 260.0, bool(performance.foliage_shadows))
 
 
 func _add_tree_collider(pos: Vector3, radius: float, height: float) -> CollisionShape3D:
@@ -471,16 +513,25 @@ func _build_ground_cover() -> void:
 	var grass := []
 	var reeds := []
 
-	for i in BUSH_TARGET:
-		var p := terrain.random_walkable_point(_rng, 10)
-		if p == Vector3.ZERO:
+	var bush_grid := ceili(sqrt(float(int(performance.bush_target) * 8)))
+	for i in int(performance.bush_target) * 8:
+		if bushes.size() >= int(performance.bush_target):
+			break
+		var bush_point := _stratified_xz(i, bush_grid, 5.0)
+		var bush_height := terrain.sample_height(bush_point.x, bush_point.y)
+		if bush_height < ForestTerrain.WATER_LEVEL + 1.2 or bush_height > 46.0 or terrain.sample_normal(bush_point.x, bush_point.y).y < 0.80:
 			continue
+		var p := Vector3(bush_point.x, bush_height, bush_point.y)
 		bushes.append([_upright(p - Vector3(0, 0.1, 0), _rng.randf_range(0.0, TAU),
 			Vector3.ONE * _rng.randf_range(0.7, 1.8)), _tint(1.0, 0.18)])
 
-	for i in ROCK_TARGET:
-		var x := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 4.0, ForestTerrain.HALF - 4.0)
+	var rock_grid := ceili(sqrt(float(int(performance.rock_target) * 4)))
+	for i in int(performance.rock_target) * 4:
+		if rocks_a.size() + rocks_b.size() >= int(performance.rock_target):
+			break
+		var rock_point := _stratified_xz(i, rock_grid, 4.0)
+		var x := rock_point.x
+		var z := rock_point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL - 3.0:
 			continue
@@ -494,10 +545,13 @@ func _build_ground_cover() -> void:
 
 	var placed := 0
 	var attempts := 0
-	while placed < GRASS_TARGET and attempts < GRASS_TARGET * 6:
+	var grass_attempt_limit := int(performance.grass_target) * 6
+	var grass_grid := ceili(sqrt(float(grass_attempt_limit)))
+	while placed < int(performance.grass_target) and attempts < grass_attempt_limit:
+		var grass_point := _stratified_xz(attempts, grass_grid, 3.0)
 		attempts += 1
-		var x := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
-		var z := _rng.randf_range(-ForestTerrain.HALF + 3.0, ForestTerrain.HALF - 3.0)
+		var x := grass_point.x
+		var z := grass_point.y
 		var h := terrain.sample_height(x, z)
 		if h < ForestTerrain.WATER_LEVEL + 0.6 or h > 46.0:
 			continue
@@ -510,7 +564,7 @@ func _build_ground_cover() -> void:
 	# reed belt in the shallows around the lake
 	var reeded := 0
 	attempts = 0
-	while reeded < REED_TARGET and attempts < REED_TARGET * 30:
+	while reeded < int(performance.reed_target) and attempts < int(performance.reed_target) * 30:
 		attempts += 1
 		var ang := _rng.randf_range(0.0, TAU)
 		var rad := terrain.lake_radius * _rng.randf_range(0.62, 1.12)
@@ -523,12 +577,12 @@ func _build_ground_cover() -> void:
 			Vector3.ONE * _rng.randf_range(0.8, 1.6)), _tint(1.0, 0.15)])
 		reeded += 1
 
-	_scatter_layer("Bushes", Flora.bush(), bushes, 10, BUSH_VIEW, true)
-	_scatter_layer("RocksA", Flora.rock(11), rocks_a, 8, 320.0, true)
-	_scatter_layer("RocksB", Flora.rock(29), rocks_b, 8, 320.0, true)
-	_scatter_layer("Grass", Flora.grass_tuft(5, 0.34, 0.045), grass, 12, GRASS_VIEW, false)
+	_scatter_layer("Bushes", Flora.bush(), bushes, 10, float(performance.bush_view), bool(performance.foliage_shadows))
+	_scatter_layer("RocksA", Flora.rock(11), rocks_a, 8, float(performance.rock_view), bool(performance.foliage_shadows))
+	_scatter_layer("RocksB", Flora.rock(29), rocks_b, 8, float(performance.rock_view), bool(performance.foliage_shadows))
+	_scatter_layer("Grass", Flora.grass_tuft(5, 0.34, 0.045), grass, 12, float(performance.grass_view), false)
 	_scatter_layer("Reeds", Flora.grass_tuft(6, 1.45, 0.038,
-		Color(0.20, 0.26, 0.11), Color(0.62, 0.66, 0.30)), reeds, 8, 170.0, false)
+		Color(0.20, 0.26, 0.11), Color(0.62, 0.66, 0.30)), reeds, 8, float(performance.reed_view), false)
 
 
 # --- player -------------------------------------------------------------------
@@ -537,6 +591,7 @@ func _build_player() -> void:
 	player = PlayerController.new()
 	player.name = "Player"
 	add_child(player)
+	player.set_character(Session.character_id)
 	player.global_position = _shore_spawn()
 	_add_pollen(player.head)
 
@@ -563,7 +618,7 @@ func _shore_spawn() -> Vector3:
 func _add_pollen(parent: Node3D) -> void:
 	var p := CPUParticles3D.new()
 	p.name = "Pollen"
-	p.amount = 220
+	p.amount = int(performance.pollen_amount)
 	p.lifetime = 9.0
 	p.preprocess = 6.0
 	p.local_coords = false
@@ -621,7 +676,48 @@ const FUEL_BRANCH := 120.0
 const FUEL_LOG := 300.0
 
 
+func _toggle_mobile_shift_lock() -> void:
+	var enabled := player.toggle_shift_lock()
+	hud.set_mobile_shift_lock(enabled)
+	hud.toast("Shift Lock: %s" % ("ativado" if enabled else "desativado"))
+
+
+func _on_mobile_action_requested() -> void:
+	if game_over or craft_open or not player.alive:
+		return
+	if build.active:
+		_place_piece()
+	else:
+		_use_tool()
+
+
+func _on_hotbar_select_requested(slot_index: int) -> void:
+	if game_over or craft_open or build.active or not player.alive:
+		return
+	var bar := player.hotbar()
+	if slot_index < 0 or slot_index >= bar.size():
+		return
+	var item := String(bar[slot_index])
+	if player.equip(item):
+		hud.toast("Equipado: %s" % Items.label(item))
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_F10:
+				mit.toggle_panel()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F9:
+				mit.run_audit()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F8:
+				mit.capture_screenshot()
+				get_viewport().set_input_as_handled()
+				return
+
 	if game_over:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
 			if net.is_online():
@@ -652,18 +748,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 
-	# Number keys: craft, pick a build piece, or choose the held item.
+	# Number keys retain crafting/build shortcuts; quick slots use remappable actions.
+	if event.keycode == KEY_I:
+		hud.toggle_backpack()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		var n: int = event.keycode - KEY_1
 		if craft_open:
 			_craft(n)
+			return
 		elif build.active:
 			build.select(n)
-		else:
-			var bar := player.hotbar()
-			if n < bar.size():
-				player.equip(bar[n])
-		return
+			return
+
+	for slot_index in range(5):
+		if event.is_action_pressed("hotbar_%d" % (slot_index + 1)):
+			_on_hotbar_select_requested(slot_index)
+			get_viewport().set_input_as_handled()
+			return
 
 	match event.keycode:
 		KEY_P:
@@ -724,8 +828,13 @@ func _set_build(on: bool) -> void:
 
 
 func _view() -> Array:
+	# Keep the camera's crosshair direction, but originate gameplay rays at
+	# the character's head. The third-person spring arm is 5.2 m behind the
+	# player; using its position makes short interaction ranges unreachable.
 	var cam := player.camera
-	return [cam.global_position, -cam.global_transform.basis.z]
+	var origin := player.head.global_position
+	var aim_point := cam.global_position - cam.global_transform.basis.z * 100.0
+	return [origin, (aim_point - origin).normalized()]
 
 
 # --- tools, crafting & interaction --------------------------------------------
@@ -841,10 +950,17 @@ func _use_tool() -> void:
 	var v := _view()
 	var held := player.held
 	if held == "rod":
+		_use_cd = ROCK_COOLDOWN
+		player.hand.swing()
+		player.play_tool_action("punch")
+		var unarmed_target := _melee_target(v[0], v[1], 2.0)
+		if unarmed_target != null:
+			_hit(unarmed_target, ROCK_DAMAGE)
 		return
 	if held == "rock":
 		_use_cd = ROCK_COOLDOWN
 		player.hand.swing()
+		player.play_tool_action(held)
 		var victim := _melee_target(v[0], v[1], 2.2)
 		if victim != null:
 			_hit(victim, ROCK_DAMAGE)
@@ -860,6 +976,7 @@ func _use_tool() -> void:
 	var stats: Dictionary = Items.TOOLS[held]
 	_use_cd = float(stats.cooldown)
 	player.hand.swing()
+	player.play_tool_action(held)
 
 	if held == "bow":
 		if int(player.inv.arrow) <= 0:
@@ -882,6 +999,14 @@ func _use_tool() -> void:
 	if victim2 != null:
 		_hit(victim2, float(stats.damage))
 		_wear()
+		return
+	if held == "pickaxe":
+		var rock_id := rocks.find_target(v[0], v[1], float(stats.reach))
+		if rock_id >= 0:
+			if net.is_client():
+				audio.chop_at(rocks.positions[rock_id] + Vector3.UP * 0.25)
+			_act("mine_rock", [rock_id])
+			_wear()
 		return
 	if float(stats.wood) > 0.0:
 		var tid := trees.find_target(v[0], v[1], USE_REACH)
@@ -929,6 +1054,17 @@ func _do(peer: int, action: String, args: Array) -> void:
 			rocks.take(i)
 			net.broadcast("rock_taken", [i])
 			_give(peer, "rock", 1, "Picked up a rock")
+		"mine_rock":
+			var rock_id: int = int(args[0])
+			if rock_id < 0 or rock_id >= rocks.taken.size() or rocks.taken[rock_id] == 1:
+				return
+			var miner_pos := net.position_of(peer)
+			if miner_pos == Vector3.INF or miner_pos.distance_to(rocks.positions[rock_id]) > 4.2:
+				return
+			rocks.take(rock_id)
+			net.broadcast("rock_taken", [rock_id])
+			var mined := _rng.randi_range(2, 3)
+			_give(peer, "rock", mined, "Stone mined  (+%d)" % mined)
 		"tree_rock":
 			var id: int = args[0]
 			if not trees.trees[id].alive:
@@ -1100,11 +1236,6 @@ func _interact() -> void:
 			"bedroll":
 				_try_sleep(s)
 				return
-	if _at_water() and (player.held != "rod" or player.crouching or player.rod.cast_spot() == Vector3.INF):
-		player.drink_lake()
-		var filled := player.fill_bottles()
-		hud.toast("You drink from the lake%s" % (" and fill your bottles" if filled else ""))
-		return
 	if player.held == "rod":
 		player.rod.use()
 
@@ -1125,7 +1256,6 @@ func _try_sleep(bed: Structure) -> void:
 	if net.is_online() and net.player_count() > 1:
 		# The night can't be skipped for everyone; a rest still helps.
 		player.health = minf(player.health + 15.0, PlayerController.MAX_HEALTH)
-		player.warmth = PlayerController.MAX_WARMTH
 		player.bleeding = 0.0
 		hud.fade_sleep()
 		hud.toast("You rest a while. (Others are still awake, so the night goes on.)")
@@ -1134,9 +1264,7 @@ func _try_sleep(bed: Structure) -> void:
 		day += 1
 	tod_hours = SLEEP_WAKE_HOUR
 	player.hunger = maxf(player.hunger - 20.0, 5.0)
-	player.thirst = maxf(player.thirst - 25.0, 5.0)
 	player.health = minf(player.health + 35.0, PlayerController.MAX_HEALTH)
-	player.warmth = PlayerController.MAX_WARMTH
 	player.bleeding = 0.0
 	hud.fade_sleep()
 	_update_sun()
@@ -1182,7 +1310,7 @@ func _prompt() -> String:
 
 	var v := _view()
 	if rocks.find_target(v[0], v[1], USE_REACH) >= 0:
-		return "E   pick up rock"
+		return "LMB   mine stone" if player.held == "pickaxe" else "E   pick up rock"
 	var s := _structure_target()
 	if s != null:
 		var label: String = BuildSystem.PIECES[s.kind].label
@@ -1223,12 +1351,9 @@ func _prompt() -> String:
 			return "Hold an axe to chop"
 		if int(player.inv.rock) > 0:
 			return "Hold a rock to knock off branches"
-	if _at_water():
-		if held == "rod" and player.rod.cast_spot() != Vector3.INF and not player.crouching:
-			var rp := player.rod.prompt_text()
-			return rp + ("    C+E   drink" if player.rod.state == FishingRod.State.IDLE else "")
-		return "E   drink" + ("  and fill bottles" if int(player.inv.bottle) > 0 else "")
-	return player.rod.prompt_text()
+	if held == "rod" and _at_water() and player.rod.cast_spot() != Vector3.INF and not player.crouching:
+		return player.rod.prompt_text()
+	return ""
 
 
 func _side_panel() -> String:
@@ -1261,6 +1386,8 @@ func _on_structure_destroyed(s: Structure) -> void:
 		hud.toast("The bear tore down your %s!" % BuildSystem.PIECES[s.kind].label.to_lower())
 
 
+
+
 func _process(delta: float) -> void:
 	_use_cd = maxf(_use_cd - delta, 0.0)
 	if tod_running:
@@ -1275,10 +1402,7 @@ func _process(delta: float) -> void:
 
 	# What the surroundings are doing to the player.
 	var pp := player.global_position
-	player.env_rain = weather.intensity
-	player.env_night = night_factor
 	player.sheltered = build.is_sheltered(pp)
-	player.fire_heat = build.fire_warmth(pp)
 	audio.rain_level = weather.intensity
 	audio.sheltered = player.sheltered
 
@@ -1353,6 +1477,8 @@ func _update_stats() -> void:
 			lines += "\n\n%d player%s online" % [net.player_count(), "" if net.player_count() == 1 else "s"]
 			for pid in net.peers:
 				lines += "\n" + str(net.peers[pid].name)
+		if OS.is_debug_build():
+			lines += _performance_diagnostics()
 		hud.set_stats(lines)
 		hud.set_net(net.status if net.is_online() else "")
 		return
@@ -1368,7 +1494,20 @@ func _update_stats() -> void:
 	lines += "bear: %s (%.0f m)\n" % [bear_state, bear_dist]
 	lines += "camera: third person\n"
 	lines += "time: %s%s" % [clock, "" if tod_running else " (paused)"]
+	if OS.is_debug_build():
+		lines += _performance_diagnostics()
 	hud.set_stats(lines)
+
+
+func _performance_diagnostics() -> String:
+	var cpu_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var physics_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var objects := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+	var triangles := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	return "\nCPU %.1f ms | physics %.1f ms\nDraws %d | objects %d | tris %d" % [
+		cpu_ms, physics_ms, draws, objects, triangles
+	]
 
 
 static func _fmt_time(secs: float) -> String:
@@ -1457,8 +1596,6 @@ func _on_player_died(cause: String) -> void:
 	match cause:
 		"drowned": how = "You drowned."
 		"starved": how = "You starved."
-		"froze": how = "You froze to death."
-		"dehydrated": how = "You died of thirst."
 		"bled": how = "You bled out."
 	var text := "%s\n\n" % how
 	text += "Survived  %s   (day %d)\n" % [_fmt_time(survived), day]

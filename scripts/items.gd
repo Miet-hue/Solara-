@@ -11,7 +11,7 @@ const LABELS := {
 	"raw_pike": "raw pike", "cooked_pike": "cooked pike",
 	"raw_meat": "raw meat", "cooked_meat": "cooked meat",
 	"canned_food": "canned food", "bandage": "bandage",
-	"bottle": "water bottle", "arrow": "arrow",
+	"arrow": "arrow",
 }
 
 ## Food: hunger restored, health restored, and (raw only) the chance of
@@ -19,7 +19,7 @@ const LABELS := {
 const FOOD := {
 	"cooked_meat": {"hunger": 55.0, "health": 12.0, "sick": 0.0},
 	"cooked_pike": {"hunger": 60.0, "health": 16.0, "sick": 0.0},
-	"canned_food": {"hunger": 45.0, "health": 6.0, "sick": 0.0, "thirst": 10.0},
+	"canned_food": {"hunger": 45.0, "health": 6.0, "sick": 0.0},
 	"cooked_trout": {"hunger": 32.0, "health": 8.0, "sick": 0.0},
 	"raw_meat": {"hunger": 22.0, "health": 0.0, "sick": 0.35},
 	"raw_pike": {"hunger": 28.0, "health": 0.0, "sick": 0.25},
@@ -38,6 +38,7 @@ const SMELLY := ["raw_trout", "cooked_trout", "raw_pike", "cooked_pike", "raw_me
 ## (0 = can't chop). `uses` is the durability of a fresh one.
 const TOOLS := {
 	"axe": {"label": "stone axe", "damage": 14.0, "wood": 25.0, "reach": 2.8, "cooldown": 0.6, "uses": 60},
+	"pickaxe": {"label": "stone pickaxe", "damage": 8.0, "wood": 0.0, "mining": 1.0, "reach": 2.8, "cooldown": 0.72, "uses": 90},
 	"hatchet": {"label": "steel hatchet", "damage": 26.0, "wood": 45.0, "reach": 2.8, "cooldown": 0.55, "uses": 160},
 	"knife": {"label": "hunting knife", "damage": 18.0, "wood": 0.0, "reach": 2.3, "cooldown": 0.38, "uses": 120},
 	"spear": {"label": "wooden spear", "damage": 24.0, "wood": 0.0, "reach": 3.4, "cooldown": 0.7, "uses": 40},
@@ -45,14 +46,13 @@ const TOOLS := {
 }
 
 ## Order tools appear on the hotbar.
-const HOTBAR_ORDER := ["axe", "hatchet", "knife", "spear", "bow"]
+const HOTBAR_ORDER := ["axe", "pickaxe", "hatchet", "knife", "spear", "bow"]
 
 ## Loot tables: [item, min, max, weight]. Tools are given with full uses.
 const LOOT_COMMON := [
 	["canned_food", 1, 2, 10.0],
 	["bandage", 1, 2, 8.0],
 	["plank", 2, 5, 8.0],
-	["bottle", 1, 1, 5.0],
 	["arrow", 3, 8, 5.0],
 	["rock", 2, 4, 3.0],
 ]

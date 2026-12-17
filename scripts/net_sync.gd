@@ -12,7 +12,7 @@ extends Node
 signal status_changed(text)
 
 const PLAYER_RATE := 0.05      # seconds between our position updates
-const WILD_RATE := 0.1         # host: seconds between wildlife snapshots
+const WILD_RATE := 0.25        # host: seconds between reliable wildlife snapshots
 const ENV_RATE := 1.0          # host: time of day / weather
 
 var world: Node3D
@@ -140,7 +140,7 @@ func _back_to_menu(msg: String) -> void:
 
 func _on_connected() -> void:
 	_set_status("Connected. Joining the world...")
-	_rpc_hello.rpc_id(1, Session.player_name)
+	_rpc_hello.rpc_id(1, Session.player_name, Session.character_id)
 
 
 func _on_connect_failed() -> void:
@@ -161,14 +161,15 @@ func _on_peer_disconnected(id: int) -> void:
 		_rpc_player_left.rpc(id)
 
 
-func _add_peer(id: int, pname: String) -> void:
+func _add_peer(id: int, pname: String, selected_character: String) -> void:
 	if id == my_id() or peers.has(id):
 		return
+	var character := Session.normalize_character(selected_character)
 	var av := RemotePlayer.new()
 	av.name = "Remote_%d" % id
 	world.add_child(av)
-	av.setup(id, pname, self)
-	peers[id] = {"name": pname, "avatar": av}
+	av.setup(id, pname, self, character)
+	peers[id] = {"name": pname, "character_id": character, "avatar": av}
 	print("[net] %s joined (peer %d)" % [pname, id])
 	world.hud.toast("%s joined the game" % pname)
 
@@ -179,6 +180,11 @@ func _remove_peer(id: int) -> void:
 	var info: Dictionary = peers[id]
 	peers.erase(id)
 	if is_instance_valid(info.avatar):
+		if is_instance_valid(world.wildlife.bear) and world.wildlife.bear.target == info.avatar:
+			world.wildlife.bear.target = null
+			world.wildlife.bear.state = Bear.State.PATROL
+			world.wildlife.bear._attack_t = -1.0
+		info.avatar.remove_from_group("players")
 		info.avatar.queue_free()
 	world.hud.toast("%s left the game" % info.name)
 
@@ -200,23 +206,23 @@ func position_of(id: int) -> Vector3:
 # --- handshake ------------------------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_hello(pname: String) -> void:
+func _rpc_hello(pname: String, selected_character: String) -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	_add_peer(id, pname)
-	# Tell the newcomer about everyone already here, and everyone about them.
-	_rpc_player_joined.rpc_id(id, 1, Session.player_name)
+	var character := Session.normalize_character(selected_character)
+	_add_peer(id, pname, character)
+	_rpc_player_joined.rpc_id(id, 1, Session.player_name, Session.character_id)
 	for pid in peers:
 		if pid != id:
-			_rpc_player_joined.rpc_id(id, pid, peers[pid].name)
-			_rpc_player_joined.rpc_id(pid, id, pname)
+			_rpc_player_joined.rpc_id(id, pid, peers[pid].name, peers[pid].character_id)
+			_rpc_player_joined.rpc_id(pid, id, pname, character)
 	_rpc_welcome.rpc_id(id, world.snapshot_world())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_player_joined(id: int, pname: String) -> void:
-	_add_peer(id, pname)
+func _rpc_player_joined(id: int, pname: String, selected_character: String) -> void:
+	_add_peer(id, pname, selected_character)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -249,7 +255,11 @@ func _process(delta: float) -> void:
 	if _player_t <= 0.0:
 		_player_t = PLAYER_RATE
 		var p: PlayerController = world.player
+		# Bits 1/2/4 are the original flags. 8 = sprinting, 16 = airborne,
+		# 32 = parity of the tool-swing counter (flips on every swing).
 		var flags := (1 if p.alive else 0) | (2 if p.crouching else 0) | (4 if p.swimming else 0)
+		flags |= (8 if p.sprinting else 0) | (16 if (not p.is_on_floor() and not p.swimming) else 0)
+		flags |= (32 if (p.action_serial & 1) == 1 else 0)
 		_rpc_pstate.rpc(p.global_position, p.rotation.y, p.pitch, flags, p.noise_level(), p.scent_bonus(), p.held)
 
 	if is_host() and not peers.is_empty():
@@ -271,7 +281,7 @@ func _rpc_pstate(pos: Vector3, yaw: float, pitch: float, flags: int, noise: floa
 		av.apply_state(pos, yaw, pitch, flags, noise, scent, held)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_wild(animals: PackedFloat32Array, bear: PackedFloat32Array, fish: PackedFloat32Array) -> void:
 	world.wildlife.apply_snapshot(animals, bear, fish, my_id())
 
@@ -309,11 +319,17 @@ func send_msg(peer: int, text: String) -> void:
 
 
 func send_hurt(peer: int, amount: float, from: Vector3) -> void:
+	if not is_host() or multiplayer.multiplayer_peer == null:
+		return
+	if peer <= 1 or not multiplayer.get_peers().has(peer):
+		return
 	_rpc_hurt.rpc_id(peer, amount, from)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_hurt(amount: float, from: Vector3) -> void:
+	if world == null or not is_instance_valid(world.player) or world.player.is_queued_for_deletion():
+		return
 	world.player.take_damage(amount, from)
 
 

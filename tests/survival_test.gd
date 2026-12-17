@@ -64,6 +64,9 @@ func _run() -> void:
 	wl = world.wildlife
 	ter = world.terrain
 	var bear: Bear = wl.bear
+	# The starter kit now equips the axe; fishing tests must explicitly equip the rod.
+	p.equip("rod")
+	check(p.held == "rod", "fishing test equips the rod")
 	print("start: player %s  bear %s  dist %.0f m" % [p.global_position, bear.global_position,
 		p.global_position.distance_to(bear.global_position)])
 	check(p.global_position.distance_to(bear.global_position) > 100.0, "player spawns well away from the bear")
@@ -125,6 +128,12 @@ func _run() -> void:
 
 	# --- the bear hunts the player -------------------------------------------
 	print("BEAR HUNT")
+	# Isolate this AI test from unrelated prey. In a populated world the bear
+	# may correctly prefer a nearby deer over a player; that is not a failure
+	# of player detection. Keep the player as the only available target here.
+	wl.clear_animals()
+	await wait(0.1)
+	check(wl.players().has(p), "survival player is registered with wildlife AI")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var field := Vector3.ZERO
@@ -136,6 +145,8 @@ func _run() -> void:
 			break
 	p.global_position = field + Vector3(0, 0.5, 0)
 	bear._ignore_player_t = 0.0
+	bear.target = null
+	bear._think_timer = 0.0
 	bear.global_position = field + Vector3(18, 0, 0)
 	bear._ground_y = ter.sample_height(bear.global_position.x, bear.global_position.z)
 	var noticed := false
@@ -154,7 +165,7 @@ func _run() -> void:
 		t4 += 0.1
 		if first_hit < 0.0 and p.health < 100.0:
 			first_hit = t4
-	print("  first hit at %.1f s, dead at %.1f s, cause '%s'" % [first_hit, t4, p.death_cause])
+	print("  first hit at %.1f s, dead at %.1f s, cause '%s', hp %.1f, bear state %s, distance %.1f, cooldown %.2f, target=%s, god_mode=%s" % [first_hit, t4, p.death_cause, p.health, bear.state_name(), bear.global_position.distance_to(p.global_position), bear._cooldown, str(bear.target == p), str(p.god_mode)])
 	check(not p.alive and p.death_cause == "bear", "a player who stands still gets killed by the bear")
 	await wait(2.0)
 	check(world.game_over and world.hud.game_over.visible, "game-over card is shown")

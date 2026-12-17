@@ -30,10 +30,12 @@ func stand(at: Vector3) -> void:
 
 
 func aim_at(point: Vector3) -> void:
-	var eye := p.global_position + Vector3(0, p.HEAD_STAND, 0)
-	var d := point - eye
-	p.rotation.y = atan2(-d.x, -d.z)
-	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	# Drive the same yaw/pitch controls used by the real third-person camera.
+	# World._view() then compensates for the spring-arm parallax.
+	var delta := point - p.head.global_position
+	var flat := Vector2(delta.x, delta.z).length()
+	p.rotation.y = atan2(-delta.x, -delta.z)
+	p.pitch = atan2(delta.y, maxf(flat, 0.001))
 	p.head.rotation.x = p.pitch
 
 
@@ -81,8 +83,9 @@ func _run() -> void:
 	stand(tpos + Vector3(1.9, 0, 0))
 	await wait(0.3)
 	aim_at(tpos + Vector3(0, 1.3, 0))
-	check(trees.find_target(p.camera.global_position, -p.camera.global_transform.basis.z, 2.8) == tid,
-		"crosshair finds the tree trunk")
+	var tree_view: Array = world._view()
+	check(trees.find_target(tree_view[0], tree_view[1], 2.8) == tid,
+		"gameplay crosshair finds the tree trunk from the compensated third-person ray")
 	p.equip("rock")
 	check(p.held == "rock", "holding a rock")
 	var hits := use_until(func() -> bool: return p.inv.branch >= 3, 60)
@@ -174,54 +177,7 @@ func _run() -> void:
 	await wait(0.5)
 	check(not door.open, "E closes it again")
 
-	# --- weather & warmth -------------------------------------------------------------
-	print("WEATHER")
-	world.weather.start_rain()
-	await wait(11.0)
-	check(world.weather.intensity > 0.95, "rain at full strength (%.2f)" % world.weather.intensity)
-	p.warmth = 60.0
-	await wait(5.0)
-	check(p.warmth >= 60.0, "warmth holds under the roof (%.1f)" % p.warmth)
-	var outside := center + Vector3(0, 0, -8)
-	stand(outside)
-	p.warmth = 60.0
-	await wait(5.0)
-	check(p.warmth < 57.0, "rain chills you outside (%.1f)" % p.warmth)
-
-	# Campfire
-	var fire: Dictionary = {}
-	for off2 in [Vector3(0, 0, -9), Vector3(0, 0, 9), Vector3(-9, 0, 0), Vector3(9, 0, 3), Vector3(-6, 0, -6)]:
-		fire = place.call("campfire", center + off2)
-		if fire.s != null:
-			break
-	check(fire.s != null and fire.s.is_lit(), "campfire built and lit (%s)" % fire.plan.reason)
-	if fire.s == null:
-		quit(1)
-		return
-	stand(fire.s.global_position + Vector3(1.5, 0, 0))
-	p.warmth = 40.0
-	await wait(3.0)
-	check(p.fire_heat > 0.0 and p.warmth > 45.0, "fire warms you even in the rain (%.1f)" % p.warmth)
-
-	# Lean-to
-	var lt: Dictionary = place.call("leanto", center + Vector3(6, 0, 0))
-	check(lt.s != null, "lean-to built (%s)" % lt.plan.reason)
-	if lt.s != null:
-		stand(lt.s.global_position)
-		await wait(0.2)
-		check(build.is_sheltered(p.global_position), "under the lean-to counts as sheltered")
-	world.weather.stop_rain()
-
-	# Freezing
-	p.warmth = 0.0
-	stand(center + Vector3(24, 0, 24))
-	world.weather.start_rain()
-	var hp0: float = p.health
-	await wait(2.0)
-	check(p.health < hp0, "at zero warmth you start freezing (%.1f -> %.1f)" % [hp0, p.health])
-	world.weather.stop_rain()
-	p.health = 100.0
-	p.warmth = 100.0
+	# Temperature and thirst were removed from SOLARA; weather remains visual/environmental only.
 
 	# --- bear vs walls -----------------------------------------------------------------
 	print("BEAR VS CABIN")
@@ -230,6 +186,12 @@ func _run() -> void:
 	var lost := [""]
 	bear.lost_player.connect(func(r: String, _p: Node3D) -> void: lost[0] = r)
 	bear._ignore_player_t = 0.0
+	# Keep this scenario deterministic: nearby wildlife must not distract the bear
+	# from the player while the test measures the cabin wall response.
+	bear.target = p
+	bear.state = Bear.State.CHASE
+	bear._think_timer = 1000.0
+	bear._frustration = 0.0
 	var bp := center + Vector3(10, 0, 0)
 	bear.global_position = Vector3(bp.x, ter.sample_height(bp.x, bp.z), bp.z)
 	bear._ground_y = bear.global_position.y

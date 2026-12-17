@@ -1,9 +1,11 @@
 class_name PlayerController
 extends CharacterBody3D
 
+const InputSettings = preload("res://scripts/input_settings.gd")
+
 ## The player. In survival mode they walk, sneak, swim, get hungry and can be
 ## mauled; in sandbox mode (god_mode) they are an invulnerable observer who can
-## fly. Uses physical key polling so no InputMap is needed.
+## fly. Keyboard bindings are loaded through InputSettings for desktop and Android.
 
 signal hurt(amount)
 signal died(cause)
@@ -40,21 +42,6 @@ const SWIM_DRAIN := 3.2
 const STAMINA_REGEN := 16.0
 const EXHAUSTED_UNTIL := 30.0             # stamina needed before sprinting again
 
-const MAX_WARMTH := 100.0
-const FREEZE_DAMAGE := 2.0               # per second once warmth hits zero
-const RAIN_CHILL := 0.9                  # warmth per second lost in full rain, unsheltered
-const NIGHT_CHILL := 0.3                 # ...and out in the open at night
-const WATER_CHILL := 0.8
-const FIRE_HEAT := 4.0
-const SHELTER_HEAT := 0.8
-const SUN_HEAT := 0.4
-
-const MAX_THIRST := 100.0
-const THIRST_RATE := MAX_THIRST / 420.0  # full to empty in 7 minutes
-const THIRST_DAMAGE := 2.0
-const SIP := 25.0                         # thirst per mouthful from a bottle
-const LAKE_DRINK := 35.0
-const SIPS_PER_BOTTLE := 4
 const BLEED_DAMAGE := 1.2                 # per second while bleeding
 const BLEED_TIME := 22.0                  # seconds a bear wound bleeds unbandaged
 const BANDAGE_HEAL := 25.0
@@ -65,9 +52,21 @@ var god_mode := false
 var head: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
+var character_visual: SolaraCharacterVisual
+var character_id := "levy"
 var rod: FishingRod
 var hand: ToolHand
+var world_hand: ToolHand
 var pitch := 0.0
+var mobile_move := Vector2.ZERO
+var mobile_look_sensitivity := 0.004
+var camera_yaw := 0.0
+var shift_lock_enabled := false
+
+const CAMERA_THIRD := 0
+const CAMERA_FIRST := 1
+const CAMERA_SECOND := 2
+var camera_mode := CAMERA_THIRD
 
 var alive := true
 var health := MAX_HEALTH
@@ -77,28 +76,24 @@ var crouching := false
 var swimming := false
 var sprinting := false
 var exhausted := false
-var warmth := MAX_WARMTH
-var thirst := MAX_THIRST
 var bleeding := 0.0             # seconds of bleeding left
 var sick := 0.0                 # seconds of food poisoning left
-var water_sips := 0             # carried in bottles
 var inv := {
 	"rock": 0, "branch": 0, "log": 0, "plank": 0,
 	"raw_trout": 0, "cooked_trout": 0, "raw_pike": 0, "cooked_pike": 0,
 	"raw_meat": 0, "cooked_meat": 0, "canned_food": 0,
-	"bandage": 0, "bottle": 0, "arrow": 0,
+	"bandage": 0, "arrow": 0,
 }
 ## Tools and weapons owned, name -> remaining uses.
 var tools := {}
 var held := "rod"               # "rod", "rock", or a key of `tools`
+## Counts tool swings; its parity is networked so remote players can animate them.
+var action_serial := 0
 var fish_caught := 0
 var death_cause := ""
 
-# Set by the world every frame - what the surroundings are doing to you.
-var env_rain := 0.0
-var env_night := 0.0
+# Used by the audio mix to soften rain while sheltered.
 var sheltered := false
-var fire_heat := 0.0
 
 var audio: AudioDirector
 var terrain: ForestTerrain
@@ -115,7 +110,17 @@ const HEAD_CROUCH := 1.0
 
 
 func _ready() -> void:
+	InputSettings.ensure_actions()
+	mobile_look_sensitivity = InputSettings.mobile_look_sensitivity()
 	add_to_group("players")
+	# Keep the capsule grounded by the physics terrain surface. The analytic
+	# height sampler is for placement/gameplay queries, not player collision.
+	up_direction = Vector3.UP
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	floor_snap_length = 0.55
+	floor_max_angle = deg_to_rad(48.0)
+	floor_stop_on_slope = true
+	safe_margin = 0.04
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.4
@@ -136,18 +141,76 @@ func _ready() -> void:
 	spring_arm.spring_length = 5.2
 	spring_arm.margin = 0.25
 	spring_arm.collision_mask = 1
+	var camera_clearance := SphereShape3D.new()
+	camera_clearance.radius = 0.28
+	spring_arm.shape = camera_clearance
 	head.add_child(spring_arm)
 
 	camera = Camera3D.new()
 	camera.name = "PlayerCamera"
 	camera.fov = 72.0
 	camera.near = 0.08
-	camera.far = 1200.0
+	camera.far = float(SOLARAPerformance.current().camera_far)
 	spring_arm.add_child(camera)
 
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	character_visual = SolaraCharacterVisual.new()
+	character_visual.name = "LevyVisual"
+	character_visual.configure(character_id)
+	add_child(character_visual)
+
+	# Keep the pointer available on Android; clicking the game view captures it.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+
+
+func set_character(id: String) -> void:
+	character_id = "isis" if id.to_lower() == "isis" else "levy"
+	if is_instance_valid(character_visual):
+		# configure() rebuilds the whole rig, which would free the third-person
+		# tool together with the old elbow joint: detach it first, re-mount after.
+		if is_instance_valid(world_hand) and world_hand.get_parent() != null:
+			world_hand.get_parent().remove_child(world_hand)
+		character_visual.configure(character_id)
+		_mount_world_hand()
+	if is_instance_valid(hand):
+		hand.set_character(character_id)
+
+
+## Attach the third-person tool to the character's right hand joint.
+func _mount_world_hand() -> void:
+	if not is_instance_valid(world_hand) or not is_instance_valid(character_visual):
+		return
+	character_visual.get_tool_mount().add_child(world_hand)
+	world_hand.position = Vector3(0.0, -0.43, -0.06)
+
+
+func cycle_camera_mode() -> void:
+	camera_mode = (camera_mode + 1) % 3
+	_apply_camera_mode()
+	var names := ["Terceira pessoa", "Primeira pessoa", "Segunda pessoa"]
+	status.emit("Câmera: " + names[camera_mode])
+
+
+func _apply_camera_mode() -> void:
+	if not is_instance_valid(camera) or not is_instance_valid(spring_arm):
+		return
+	var first_person := camera_mode == CAMERA_FIRST
+	var second_person := camera_mode == CAMERA_SECOND
+	if is_instance_valid(character_visual):
+		character_visual.set_first_person_hidden(first_person)
+	spring_arm.spring_length = 0.06 if first_person else (4.4 if second_person else 5.2)
+	spring_arm.rotation.y = PI if second_person else 0.0
+	# Keep the first-person eye point clear of the head mesh and let the
+	# dedicated hand rig occupy the lower view; the local body is hidden below.
+	camera.position = Vector3(0.0, 0.0, -0.06) if first_person else Vector3.ZERO
+	camera.fov = 78.0 if first_person else 72.0
+	if is_instance_valid(hand):
+		hand.visible = first_person
+	if is_instance_valid(world_hand):
+		world_hand.visible = not first_person and held != "rod"
+	if is_instance_valid(rod):
+		rod.set_first_person(first_person)
 
 
 func setup_rod(m: WildlifeManager) -> void:
@@ -156,8 +219,15 @@ func setup_rod(m: WildlifeManager) -> void:
 	camera.add_child(rod)
 	rod.setup(self, terrain, m)
 	hand = ToolHand.new()
-	hand.name = "ToolHand"
+	hand.name = "FirstPersonToolHand"
 	camera.add_child(hand)
+	hand.set_first_person(true)
+	hand.set_character(character_id)
+	world_hand = ToolHand.new()
+	world_hand.name = "WorldToolHand"
+	_mount_world_hand()
+	world_hand.set_first_person(false)
+	_apply_camera_mode()
 
 
 ## Switch the held tool, if the player actually has it.
@@ -176,7 +246,11 @@ func equip(item: String) -> bool:
 	if held == "rod" and rod != null:
 		rod.cancel()
 	held = item
-	hand.show_item(item if item != "rod" else "")
+	if is_instance_valid(hand):
+		hand.show_item(item if item != "rod" else "")
+	if is_instance_valid(world_hand):
+		world_hand.show_item(item if item != "rod" else "")
+	_apply_camera_mode()
 	return true
 
 
@@ -251,33 +325,11 @@ func eat() -> String:
 	var food: Dictionary = Items.FOOD[kind]
 	hunger = minf(hunger + float(food.hunger), MAX_HUNGER)
 	health = minf(health + float(food.health), MAX_HEALTH)
-	thirst = minf(thirst + float(food.get("thirst", 0.0)), MAX_THIRST)
 	var got_sick := randf() < float(food.sick)
 	if got_sick:
 		sick = SICK_TIME
 	ate.emit(kind, got_sick)
 	return kind
-
-
-## Drink from the lake (unlimited) or a bottle (one sip).
-func drink_lake() -> void:
-	thirst = minf(thirst + LAKE_DRINK, MAX_THIRST)
-
-
-func drink_bottle() -> bool:
-	if water_sips <= 0 or not alive:
-		return false
-	water_sips -= 1
-	thirst = minf(thirst + SIP, MAX_THIRST)
-	return true
-
-
-func fill_bottles() -> bool:
-	var cap := int(inv.bottle) * SIPS_PER_BOTTLE
-	if cap <= 0 or water_sips >= cap:
-		return false
-	water_sips = cap
-	return true
 
 
 func use_bandage() -> bool:
@@ -299,6 +351,7 @@ func hotbar() -> Array:
 	for t in Items.HOTBAR_ORDER:
 		if tools.has(t):
 			out.append(t)
+	out.resize(mini(out.size(), 5))
 	return out
 
 
@@ -339,17 +392,20 @@ func respawn_at(pos: Vector3) -> void:
 	health = MAX_HEALTH
 	stamina = MAX_STAMINA
 	hunger = MAX_HUNGER
-	thirst = MAX_THIRST
-	warmth = MAX_WARMTH
 	bleeding = 0.0
 	sick = 0.0
-	water_sips = 0
 	exhausted = false
 	for k in inv:
 		inv[k] = 0
 	tools.clear()
-	held = "rod"
-	hand.show_item("")
+	tools["axe"] = int(Items.TOOLS["axe"].uses)
+	tools["pickaxe"] = int(Items.TOOLS["pickaxe"].uses)
+	held = "axe"
+	if is_instance_valid(hand):
+		hand.show_item("axe")
+	if is_instance_valid(world_hand):
+		world_hand.show_item("axe")
+	_apply_camera_mode()
 	death_cause = ""
 	_death_t = 0.0
 	pitch = 0.0
@@ -376,51 +432,68 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not alive:
 			return
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.45, 1.45)
-		head.rotation.x = pitch
+		_apply_look_delta(event.relative, MOUSE_SENS)
 	elif event is InputEventMouseButton and event.pressed:
 		if alive and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			# The click only recaptures the mouse - don't also swing or build.
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_ESCAPE:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_F:
-				if god_mode:
-					flying = not flying
-					if flying:
-						velocity.y = 0.0
-			KEY_Q:
-				if alive and eat() == "":
-					status.emit("You have nothing to eat")
-			KEY_X:
-				if alive:
-					if drink_bottle():
-						status.emit("You drink from your bottle")
-					elif int(inv.bottle) > 0:
-						status.emit("Your bottles are empty. Fill them at the lake (E)")
-			KEY_Z:
-				if alive:
-					if use_bandage():
-						status.emit("You bandage your wounds")
-					elif int(inv.bandage) <= 0:
-						status.emit("You have no bandages")
+		if event.keycode == KEY_F3:
+			cycle_camera_mode()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif event.is_action_pressed("fly_toggle") and god_mode:
+			flying = not flying
+			if flying:
+				velocity.y = 0.0
+		elif event.is_action_pressed("eat"):
+			if alive and eat() == "":
+				status.emit("You have nothing to eat")
+		elif event.is_action_pressed("bandage"):
+			if alive:
+				if use_bandage():
+					status.emit("You bandage your wounds")
+				elif int(inv.bandage) <= 0:
+					status.emit("You have no bandages")
 
 
 func _wish_dir() -> Vector3:
-	var input := Vector3.ZERO
-	if Input.is_physical_key_pressed(KEY_W):
-		input.z -= 1.0
-	if Input.is_physical_key_pressed(KEY_S):
-		input.z += 1.0
-	if Input.is_physical_key_pressed(KEY_A):
-		input.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D):
-		input.x += 1.0
-	return input.normalized()
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	input = (input + mobile_move).limit_length(1.0)
+	return Vector3(input.x, 0.0, input.y).normalized()
+
+
+func set_mobile_move(value: Vector2) -> void:
+	mobile_move = value.limit_length(1.0)
+
+
+func apply_mobile_look(delta: Vector2) -> void:
+	if not alive:
+		return
+	_apply_look_delta(delta, mobile_look_sensitivity)
+
+
+func _apply_look_delta(delta: Vector2, sensitivity: float) -> void:
+	if shift_lock_enabled:
+		rotate_y(-delta.x * sensitivity)
+	else:
+		camera_yaw = wrapf(camera_yaw - delta.x * sensitivity, -PI, PI)
+		head.rotation.y = camera_yaw
+	pitch = clampf(pitch - delta.y * sensitivity, -1.25, 1.25)
+	head.rotation.x = pitch
+
+
+func toggle_shift_lock() -> bool:
+	shift_lock_enabled = not shift_lock_enabled
+	if shift_lock_enabled:
+		rotate_y(camera_yaw)
+		camera_yaw = 0.0
+		head.rotation.y = 0.0
+	if is_instance_valid(character_visual):
+		character_visual.rotation.y = 0.0
+	return shift_lock_enabled
 
 
 func _physics_process(delta: float) -> void:
@@ -432,11 +505,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var wish := _wish_dir() if captured else Vector3.ZERO
-	var fast := captured and Input.is_physical_key_pressed(KEY_SHIFT)
+	# Movement must not depend on mouse capture: Android may keep the pointer visible.
+	var wish := _wish_dir()
+	var fast := Input.is_action_pressed("sprint")
 
 	if flying:
 		_fly(wish, fast, captured, delta)
+		_update_character_visual()
 		_update_head(delta)
 		return
 
@@ -444,12 +519,15 @@ func _physics_process(delta: float) -> void:
 	if terrain != null:
 		depth = terrain.water_depth(global_position.x, global_position.z)
 	swimming = depth > SWIM_DEPTH
-	crouching = captured and not swimming and Input.is_physical_key_pressed(KEY_C)
+	crouching = Input.is_action_pressed("crouch") and not swimming
 
 	var moving := wish != Vector3.ZERO
 	sprinting = fast and moving and not crouching and not swimming and not exhausted and stamina > 0.0
 
-	var dir_flat := (global_transform.basis * wish)
+	var move_basis := global_transform.basis
+	if not shift_lock_enabled:
+		move_basis = move_basis * Basis(Vector3.UP, camera_yaw)
+	var dir_flat := move_basis * wish
 	dir_flat.y = 0.0
 	dir_flat = dir_flat.normalized()
 
@@ -472,7 +550,7 @@ func _physics_process(delta: float) -> void:
 		var want_y := ForestTerrain.WATER_LEVEL - SWIM_SINK
 		velocity.y = clampf((want_y - global_position.y) * 5.0, -4.0, 4.0)
 	elif is_on_floor():
-		if captured and Input.is_physical_key_pressed(KEY_SPACE) and not crouching:
+		if Input.is_action_just_pressed("jump") and not crouching:
 			velocity.y = JUMP
 		else:
 			velocity.y = -1.0
@@ -480,20 +558,29 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	move_and_slide()
+	# Snap against the actual trimesh collider, never teleport the body to the
+	# analytic heightmap. The latter can differ from the lower-resolution
+	# collision mesh and push the capsule through the physical surface.
+	if not swimming and not flying and velocity.y <= 0.0 and not is_on_floor():
+		apply_floor_snap()
+	if is_on_floor() and velocity.y < 0.0:
+		velocity.y = -1.0
 	_vitals(delta, fast and swimming and moving)
+	_update_character_visual()
+	_orient_visual_to_velocity(delta)
 	_update_head(delta)
 	_footsteps(delta)
 
 
-func _fly(wish: Vector3, fast: bool, captured: bool, delta: float) -> void:
+func _fly(wish: Vector3, fast: bool, _captured: bool, delta: float) -> void:
 	swimming = false
 	crouching = false
 	sprinting = false
 	var basis_cam := head.global_transform.basis
 	var dir := (basis_cam * wish).normalized() if wish != Vector3.ZERO else Vector3.ZERO
-	if captured and Input.is_physical_key_pressed(KEY_SPACE):
+	if Input.is_action_pressed("fly_up"):
 		dir += Vector3.UP
-	if captured and Input.is_physical_key_pressed(KEY_CTRL):
+	if Input.is_action_pressed("fly_down"):
 		dir += Vector3.DOWN
 	var speed := FLY_FAST if fast else FLY
 	velocity = velocity.move_toward(dir.normalized() * speed if dir != Vector3.ZERO else Vector3.ZERO, 60.0 * delta)
@@ -505,8 +592,6 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		health = MAX_HEALTH
 		stamina = MAX_STAMINA
 		hunger = MAX_HUNGER
-		warmth = MAX_WARMTH
-		thirst = MAX_THIRST
 		bleeding = 0.0
 		sick = 0.0
 		exhausted = false
@@ -527,11 +612,10 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 	elif exhausted and stamina >= EXHAUSTED_UNTIL:
 		exhausted = false
 
-	# Food poisoning makes you burn through food and water and stops healing.
+	# Food poisoning increases hunger consumption and stops healing.
 	var drain := 1.8 if sick > 0.0 else 1.0
 	sick = maxf(sick - delta, 0.0)
 	hunger = maxf(hunger - HUNGER_RATE * drain * delta, 0.0)
-	thirst = maxf(thirst - THIRST_RATE * drain * delta, 0.0)
 
 	if bleeding > 0.0:
 		bleeding = maxf(bleeding - delta, 0.0)
@@ -540,32 +624,6 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		if health <= 0.0:
 			_die("bled")
 			return
-	if thirst <= 0.0:
-		health -= THIRST_DAMAGE * delta
-		if health <= 0.0:
-			_die("dehydrated")
-			return
-
-	# Warmth: rain, night air and the lake chill you; fire, shelter and sun warm you.
-	var dw := 0.0
-	if not sheltered:
-		dw -= RAIN_CHILL * env_rain + NIGHT_CHILL * env_night
-	if swimming:
-		dw -= WATER_CHILL
-	if fire_heat > 0.0:
-		dw += FIRE_HEAT * fire_heat
-	elif sheltered:
-		dw += SHELTER_HEAT
-	elif env_rain < 0.05 and env_night < 0.3:
-		dw += SUN_HEAT
-	warmth = clampf(warmth + dw * delta, 0.0, MAX_WARMTH)
-	if warmth <= 0.0:
-		health -= FREEZE_DAMAGE * delta
-		_since_hurt = 0.0
-		if health <= 0.0:
-			_die("froze")
-			return
-
 	if swimming and stamina <= 0.0:
 		health -= DROWN_DAMAGE * delta
 		_since_hurt = 0.0
@@ -577,8 +635,39 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		if health <= 0.0:
 			_die("starved")
 			return
-	elif hunger > 40.0 and thirst > 25.0 and sick <= 0.0 and _since_hurt > 6.0:
+	elif hunger > 40.0 and sick <= 0.0 and _since_hurt > 6.0:
 		health = minf(health + REGEN * delta, MAX_HEALTH)
+
+
+func play_tool_action(item: String) -> void:
+	action_serial += 1
+	if is_instance_valid(character_visual):
+		character_visual.play_action(item)
+
+
+func _update_character_visual() -> void:
+	if character_visual == null:
+		return
+	character_visual.set_motion(
+		Vector2(velocity.x, velocity.z).length(),
+		is_on_floor(),
+		crouching,
+		swimming,
+		not alive,
+		sprinting,
+		velocity.y
+	)
+
+
+func _orient_visual_to_velocity(delta: float) -> void:
+	if shift_lock_enabled or not is_instance_valid(character_visual):
+		return
+	var horizontal := Vector2(velocity.x, velocity.z)
+	if horizontal.length_squared() < 0.12:
+		return
+	var target_global_yaw := atan2(-velocity.x, -velocity.z)
+	var target_local_yaw := wrapf(target_global_yaw - global_rotation.y, -PI, PI)
+	character_visual.rotation.y = lerp_angle(character_visual.rotation.y, target_local_yaw, clampf(delta * 12.0, 0.0, 1.0))
 
 
 func _update_head(delta: float) -> void:
@@ -586,6 +675,15 @@ func _update_head(delta: float) -> void:
 	_head_y = lerpf(_head_y, want, clampf(delta * 10.0, 0.0, 1.0))
 	head.position.y = _head_y
 	_apply_shake(delta)
+
+
+func _process(_delta: float) -> void:
+	if terrain == null or not is_instance_valid(camera) or camera_mode == CAMERA_FIRST:
+		return
+	# Camera clearance is visual-only; do not alter the player body's physics.
+	var camera_floor := terrain.sample_height(camera.global_position.x, camera.global_position.z) + 0.45
+	if camera.global_position.y < camera_floor:
+		camera.global_position.y = camera_floor
 
 
 func _apply_shake(delta: float) -> void:
@@ -607,6 +705,7 @@ func _death_step(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
+	_update_character_visual()
 	var t := clampf(_death_t / 1.2, 0.0, 1.0)
 	head.position.y = lerpf(_head_y, 0.35, t)
 	head.rotation.z = lerpf(0.0, 1.2, t)

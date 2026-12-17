@@ -1,0 +1,140 @@
+name: SOLARA Android APK + MIT
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/solara-levy-isis-procedural-characters
+
+# One consolidated pipeline: MIT tests first, APK export second.
+concurrency:
+  group: solara-android-apk
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: MIT QA and Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7
+        shell: bash
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot_v4.7-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          "$GODOT_BIN" --version
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Godot import data
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-4.7-${{ runner.os }}-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', '**/*.tres', '**/*.gdshader') }}
+          restore-keys: |
+            godot-4.7-${{ runner.os }}-
+
+      - name: Import project resources
+        run: "$GODOT_BIN --headless --editor --path . --import"
+
+      - name: Validate project scripts
+        run: "$GODOT_BIN --headless --path . --editor --quit"
+
+      - name: Check MIT runner syntax
+        run: python -m py_compile tools/mit/run_mit.py
+
+      - name: Run MIT automated audit
+        run: python tools/mit/run_mit.py --godot "$GODOT_BIN" --output-dir build/mit
+
+      # Real-renderer evidence (software Vulkan under a virtual display, using
+      # the same Mobile renderer as Android): screenshots + pixel checks that the
+      # terrain draws + hardware-independent render counters. If the CI machine
+      # cannot create a Vulkan device the step reports that and does not fail.
+      - name: Render evidence (screenshots, terrain visibility, render counters)
+        shell: bash
+        run: |
+          mkdir -p build/render
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1 libgl1 libxcursor1 libxinerama1 libxi6 libxrandr2 || true
+          set +e
+          SOLARA_FORCE_MOBILE=1 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT_BIN" --path . \
+            --rendering-method mobile --rendering-driver vulkan --resolution 960x540 \
+            --script tests/render_probe.gd -- --out build/render 2>&1 | tee build/render/render-probe.log
+          set -e
+          if grep -q "RENDER_PROBE_OK" build/render/render-probe.log; then
+            echo "Render probe passed."
+          elif grep -q "RENDER_PROBE_FAILED" build/render/render-probe.log; then
+            echo "::error::Render probe failed: terrain not visible or badly lit."
+            exit 1
+          else
+            echo "::warning::Render probe could not start a Vulkan device on this runner; no visual evidence this run."
+          fi
+
+      - name: Upload render evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOLARA-Render-Evidence
+          path: build/render/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.2
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install matching Godot Android export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.stable"
+          wget -q https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/android_debug.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
+          cp /tmp/godot-templates/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.7.stable/"
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          "$GODOT_BIN" --headless --path . --export-debug "Android" build/SOLARA.apk
+
+      - name: Upload MIT report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOLARA-MIT-Report
+          path: build/mit/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Android APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOLARA-Android-APK
+          path: build/SOLARA.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#123b60"/><stop offset=".5" stop-color="#4c91a1"/><stop offset="1" stop-color="#f2bb72"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#49b8b2"/><stop offset="1" stop-color="#073e55"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff5bd"/><stop offset="1" stop-color="#f5a847"/></linearGradient>
+ <linearGradient id="title" x2="0" y2="1"><stop stop-color="#fff4cf"/><stop offset="1" stop-color="#e9bd70"/></linearGradient>
+ <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1600" height="900" fill="url(#sky)"/>
+<circle cx="800" cy="340" r="155" fill="url(#sun)" opacity=".96"/>
+<path d="M0 600 170 380 290 490 470 245 650 485 820 205 1020 470 1200 290 1410 510 1600 360V900H0Z" fill="#365f68"/>
+<path d="M0 635 190 480 340 580 530 360 700 590 860 355 1040 575 1240 420 1430 610 1600 475V900H0Z" fill="#183f4b"/>
+<path d="M0 640Q260 590 520 640T1040 630T1600 650V900H0Z" fill="url(#water)"/>
+<path d="M0 735Q260 690 520 730T1040 720T1600 730" fill="none" stroke="#f3d28c" stroke-width="8" opacity=".65"/>
+<path d="M0 780Q280 735 560 770T1100 770T1600 780" fill="none" stroke="#b4e5d6" stroke-width="4" opacity=".35"/>
+<g fill="#123c3c"><path d="M0 900V550l80-150 80 150v350Z"/><path d="M85 900V610l75-130 75 130v290Z"/><path d="M1320 900V560l90-170 90 170v340Z"/><path d="M1440 900V630l70-130 70 130v270Z"/></g>
+<g fill="#1d594b"><path d="m0 620 80-220 80 220-80-40Z"/><path d="m80 690 80-210 80 210-80-40Z"/><path d="m1315 635 95-245 95 245-95-45Z"/><path d="m1440 700 70-200 70 200-70-40Z"/></g>
+<g transform="translate(1020 550)"><path d="M0 120V10l90-60 95 60v110Z" fill="#70472e"/><path d="m-18 18 108-90 112 90Z" fill="#352e2a"/><rect x="38" y="50" width="24" height="42" fill="#f5cf78"/><rect x="120" y="50" width="24" height="42" fill="#f5cf78"/></g>
+<g transform="translate(1210 590) scale(.7)"><path d="M0 120V10l90-60 95 60v110Z" fill="#70472e"/><path d="m-18 18 108-90 112 90Z" fill="#352e2a"/><rect x="38" y="50" width="24" height="42" fill="#f5cf78"/></g>
+<path d="M0 900 0 795Q180 740 380 830T760 900Z" fill="#244b39"/>
+</svg>

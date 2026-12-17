@@ -1,19 +1,18 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
-; since the parameters that go here are not all obvious.
-;
-; Format:
-;   [section] ; section goes between []
-;   param=value ; assign values to parameters
+; since the parameters here are not all obvious.
 
 config_version=5
 
 [application]
 
-config/name="Forest World"
-config/description="Procedurally generated open-world forest with a lake, native wildlife, and a hunting bear."
+config/name="SOLARA"
+config/description="SOLARA — exploração e sobrevivência em uma ilha 3D."
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+
+config/icon="res://assets/branding/solara_icon.svg"
+; No in-game boot logo: Android launcher identity is kept only as the app icon.
 
 [display]
 
@@ -21,6 +20,7 @@ window/size/viewport_width=1600
 window/size/viewport_height=900
 
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=2

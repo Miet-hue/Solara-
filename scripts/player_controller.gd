@@ -42,21 +42,6 @@ const SWIM_DRAIN := 3.2
 const STAMINA_REGEN := 16.0
 const EXHAUSTED_UNTIL := 30.0             # stamina needed before sprinting again
 
-const MAX_WARMTH := 100.0
-const FREEZE_DAMAGE := 2.0               # per second once warmth hits zero
-const RAIN_CHILL := 0.9                  # warmth per second lost in full rain, unsheltered
-const NIGHT_CHILL := 0.3                 # ...and out in the open at night
-const WATER_CHILL := 0.8
-const FIRE_HEAT := 4.0
-const SHELTER_HEAT := 0.8
-const SUN_HEAT := 0.4
-
-const MAX_THIRST := 100.0
-const THIRST_RATE := MAX_THIRST / 420.0  # full to empty in 7 minutes
-const THIRST_DAMAGE := 2.0
-const SIP := 25.0                         # thirst per mouthful from a bottle
-const LAKE_DRINK := 35.0
-const SIPS_PER_BOTTLE := 4
 const BLEED_DAMAGE := 1.2                 # per second while bleeding
 const BLEED_TIME := 22.0                  # seconds a bear wound bleeds unbandaged
 const BANDAGE_HEAL := 25.0
@@ -91,11 +76,8 @@ var crouching := false
 var swimming := false
 var sprinting := false
 var exhausted := false
-var warmth := MAX_WARMTH
-var thirst := MAX_THIRST
 var bleeding := 0.0             # seconds of bleeding left
 var sick := 0.0                 # seconds of food poisoning left
-var water_sips := 0             # carried in bottles
 var inv := {
 	"rock": 0, "branch": 0, "log": 0, "plank": 0,
 	"raw_trout": 0, "cooked_trout": 0, "raw_pike": 0, "cooked_pike": 0,
@@ -321,33 +303,11 @@ func eat() -> String:
 	var food: Dictionary = Items.FOOD[kind]
 	hunger = minf(hunger + float(food.hunger), MAX_HUNGER)
 	health = minf(health + float(food.health), MAX_HEALTH)
-	thirst = minf(thirst + float(food.get("thirst", 0.0)), MAX_THIRST)
-	var got_sick := randf() < float(food.sick)
+		var got_sick := randf() < float(food.sick)
 	if got_sick:
 		sick = SICK_TIME
 	ate.emit(kind, got_sick)
 	return kind
-
-
-## Drink from the lake (unlimited) or a bottle (one sip).
-func drink_lake() -> void:
-	thirst = minf(thirst + LAKE_DRINK, MAX_THIRST)
-
-
-func drink_bottle() -> bool:
-	if water_sips <= 0 or not alive:
-		return false
-	water_sips -= 1
-	thirst = minf(thirst + SIP, MAX_THIRST)
-	return true
-
-
-func fill_bottles() -> bool:
-	var cap := int(inv.bottle) * SIPS_PER_BOTTLE
-	if cap <= 0 or water_sips >= cap:
-		return false
-	water_sips = cap
-	return true
 
 
 func use_bandage() -> bool:
@@ -410,11 +370,8 @@ func respawn_at(pos: Vector3) -> void:
 	health = MAX_HEALTH
 	stamina = MAX_STAMINA
 	hunger = MAX_HUNGER
-	thirst = MAX_THIRST
-	warmth = MAX_WARMTH
 	bleeding = 0.0
 	sick = 0.0
-	water_sips = 0
 	exhausted = false
 	for k in inv:
 		inv[k] = 0
@@ -472,12 +429,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("eat"):
 			if alive and eat() == "":
 				status.emit("You have nothing to eat")
-		elif event.is_action_pressed("drink"):
-			if alive:
-				if drink_bottle():
-					status.emit("You drink from your bottle")
-				elif int(inv.bottle) > 0:
-					status.emit("Your bottles are empty. Fill them at the lake (E)")
 		elif event.is_action_pressed("bandage"):
 			if alive:
 				if use_bandage():
@@ -617,8 +568,6 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		health = MAX_HEALTH
 		stamina = MAX_STAMINA
 		hunger = MAX_HUNGER
-		warmth = MAX_WARMTH
-		thirst = MAX_THIRST
 		bleeding = 0.0
 		sick = 0.0
 		exhausted = false
@@ -639,11 +588,10 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 	elif exhausted and stamina >= EXHAUSTED_UNTIL:
 		exhausted = false
 
-	# Food poisoning makes you burn through food and water and stops healing.
+	# Food poisoning increases hunger consumption and stops healing.
 	var drain := 1.8 if sick > 0.0 else 1.0
 	sick = maxf(sick - delta, 0.0)
 	hunger = maxf(hunger - HUNGER_RATE * drain * delta, 0.0)
-	thirst = maxf(thirst - THIRST_RATE * drain * delta, 0.0)
 
 	if bleeding > 0.0:
 		bleeding = maxf(bleeding - delta, 0.0)
@@ -652,32 +600,6 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		if health <= 0.0:
 			_die("bled")
 			return
-	if thirst <= 0.0:
-		health -= THIRST_DAMAGE * delta
-		if health <= 0.0:
-			_die("dehydrated")
-			return
-
-	# Warmth: rain, night air and the lake chill you; fire, shelter and sun warm you.
-	var dw := 0.0
-	if not sheltered:
-		dw -= RAIN_CHILL * env_rain + NIGHT_CHILL * env_night
-	if swimming:
-		dw -= WATER_CHILL
-	if fire_heat > 0.0:
-		dw += FIRE_HEAT * fire_heat
-	elif sheltered:
-		dw += SHELTER_HEAT
-	elif env_rain < 0.05 and env_night < 0.3:
-		dw += SUN_HEAT
-	warmth = clampf(warmth + dw * delta, 0.0, MAX_WARMTH)
-	if warmth <= 0.0:
-		health -= FREEZE_DAMAGE * delta
-		_since_hurt = 0.0
-		if health <= 0.0:
-			_die("froze")
-			return
-
 	if swimming and stamina <= 0.0:
 		health -= DROWN_DAMAGE * delta
 		_since_hurt = 0.0
@@ -689,7 +611,7 @@ func _vitals(delta: float, swim_hard: bool) -> void:
 		if health <= 0.0:
 			_die("starved")
 			return
-	elif hunger > 40.0 and thirst > 25.0 and sick <= 0.0 and _since_hurt > 6.0:
+	elif hunger > 40.0 and sick <= 0.0 and _since_hurt > 6.0:
 		health = minf(health + REGEN * delta, MAX_HEALTH)
 
 

@@ -1236,11 +1236,6 @@ func _interact() -> void:
 			"bedroll":
 				_try_sleep(s)
 				return
-	if _at_water() and (player.held != "rod" or player.crouching or player.rod.cast_spot() == Vector3.INF):
-		player.drink_lake()
-		var filled := player.fill_bottles()
-		hud.toast("You drink from the lake%s" % (" and fill your bottles" if filled else ""))
-		return
 	if player.held == "rod":
 		player.rod.use()
 
@@ -1261,8 +1256,7 @@ func _try_sleep(bed: Structure) -> void:
 	if net.is_online() and net.player_count() > 1:
 		# The night can't be skipped for everyone; a rest still helps.
 		player.health = minf(player.health + 15.0, PlayerController.MAX_HEALTH)
-		player.warmth = PlayerController.MAX_WARMTH
-		player.bleeding = 0.0
+				player.bleeding = 0.0
 		hud.fade_sleep()
 		hud.toast("You rest a while. (Others are still awake, so the night goes on.)")
 		return
@@ -1270,10 +1264,8 @@ func _try_sleep(bed: Structure) -> void:
 		day += 1
 	tod_hours = SLEEP_WAKE_HOUR
 	player.hunger = maxf(player.hunger - 20.0, 5.0)
-	player.thirst = maxf(player.thirst - 25.0, 5.0)
-	player.health = minf(player.health + 35.0, PlayerController.MAX_HEALTH)
-	player.warmth = PlayerController.MAX_WARMTH
-	player.bleeding = 0.0
+		player.health = minf(player.health + 35.0, PlayerController.MAX_HEALTH)
+		player.bleeding = 0.0
 	hud.fade_sleep()
 	_update_sun()
 	hud.toast("You slept until morning  (day %d)" % day)
@@ -1359,12 +1351,9 @@ func _prompt() -> String:
 			return "Hold an axe to chop"
 		if int(player.inv.rock) > 0:
 			return "Hold a rock to knock off branches"
-	if _at_water():
-		if held == "rod" and player.rod.cast_spot() != Vector3.INF and not player.crouching:
-			var rp := player.rod.prompt_text()
-			return rp + ("    C+E   drink" if player.rod.state == FishingRod.State.IDLE else "")
-		return "E   drink" + ("  and fill bottles" if int(player.inv.bottle) > 0 else "")
-	return player.rod.prompt_text()
+	if held == "rod" and _at_water() and player.rod.cast_spot() != Vector3.INF and not player.crouching:
+		return player.rod.prompt_text()
+	return ""
 
 
 func _side_panel() -> String:
@@ -1414,8 +1403,7 @@ func _process(delta: float) -> void:
 	player.env_rain = weather.intensity
 	player.env_night = night_factor
 	player.sheltered = build.is_sheltered(pp)
-	player.fire_heat = build.fire_warmth(pp)
-	audio.rain_level = weather.intensity
+		audio.rain_level = weather.intensity
 	audio.sheltered = player.sheltered
 
 	if build.active:
@@ -1593,8 +1581,6 @@ func _on_player_died(cause: String) -> void:
 	match cause:
 		"drowned": how = "You drowned."
 		"starved": how = "You starved."
-		"froze": how = "You froze to death."
-		"dehydrated": how = "You died of thirst."
 		"bled": how = "You bled out."
 	var text := "%s\n\n" % how
 	text += "Survived  %s   (day %d)\n" % [_fmt_time(survived), day]

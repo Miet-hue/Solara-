@@ -77,9 +77,7 @@ const SURVIVAL_HELP := """FOREST WORLD - SURVIVAL
   Tab              crafting
   B                build mode  (wheel = piece)
   Q                eat (best food first)
-  X                drink from your bottle
   Z                use a bandage
-  C + E            drink at the lake
   T                toggle day-night cycle
   M                mute / unmute audio
   H                controls / hide HUD
@@ -303,8 +301,6 @@ func _build_vitals() -> void:
 	box.add_theme_constant_override("separation", 3)
 	vitals_panel.add_child(box)
 	_add_bar(box, "hunger", "FOOD", Color(0.88, 0.52, 0.20))
-	_add_bar(box, "thirst", "WATER", Color(0.30, 0.78, 0.86))
-	_add_bar(box, "warmth", "WARMTH", Color(0.35, 0.62, 0.95))
 
 	inv_label = Label.new()
 	inv_label.add_theme_color_override("font_color", Color(0.93, 0.90, 0.80))
@@ -857,8 +853,6 @@ func set_vitals(p: PlayerController) -> void:
 	_set_bar("health", p.health, p.health < 30.0)
 	_set_bar("stamina", p.stamina, p.exhausted)
 	_set_bar("hunger", p.hunger, p.hunger < 20.0)
-	_set_bar("warmth", p.warmth, p.warmth < 20.0)
-	_set_bar("thirst", p.thirst, p.thirst < 20.0)
 
 	var inv_text := "Rocks %d   Branches %d   Logs %d   Planks %d" % [
 		p.inv.rock, p.inv.branch, p.inv.log, p.inv.plank]
@@ -867,8 +861,6 @@ func set_vitals(p: PlayerController) -> void:
 		extras.append("Bandages %d" % p.inv.bandage)
 	if int(p.inv.arrow) > 0:
 		extras.append("Arrows %d" % p.inv.arrow)
-	if int(p.inv.bottle) > 0:
-		extras.append("Water %d/%d" % [p.water_sips, int(p.inv.bottle) * PlayerController.SIPS_PER_BOTTLE])
 	if not extras.is_empty():
 		inv_text += "\n" + "   ".join(extras)
 	inv_label.text = inv_text
@@ -900,8 +892,6 @@ func set_vitals(p: PlayerController) -> void:
 		status.append("exhausted")
 	if p.hunger <= 0.0:
 		status.append("starving")
-	if p.thirst <= 0.0:
-		status.append("DEHYDRATED")
 	if p.bleeding > 0.0:
 		status.append("BLEEDING (Z)")
 	if p.sick > 0.0:
@@ -912,10 +902,6 @@ func set_vitals(p: PlayerController) -> void:
 		status.append("by the fire")
 	elif p.sheltered:
 		status.append("sheltered")
-	if p.warmth <= 0.0:
-		status.append("FREEZING")
-	elif p.warmth < 30.0:
-		status.append("cold")
 	status_label.text = "  ".join(status)
 
 	# A low, steady red pulse when badly hurt.

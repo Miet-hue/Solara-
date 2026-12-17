@@ -19,7 +19,7 @@ const LABELS := {
 const FOOD := {
 	"cooked_meat": {"hunger": 55.0, "health": 12.0, "sick": 0.0},
 	"cooked_pike": {"hunger": 60.0, "health": 16.0, "sick": 0.0},
-	"canned_food": {"hunger": 45.0, "health": 6.0, "sick": 0.0, "thirst": 10.0},
+	"canned_food": {"hunger": 45.0, "health": 6.0, "sick": 0.0},
 	"cooked_trout": {"hunger": 32.0, "health": 8.0, "sick": 0.0},
 	"raw_meat": {"hunger": 22.0, "health": 0.0, "sick": 0.35},
 	"raw_pike": {"hunger": 28.0, "health": 0.0, "sick": 0.25},
